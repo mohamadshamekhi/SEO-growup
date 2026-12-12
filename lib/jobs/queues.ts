@@ -34,7 +34,8 @@ import { check as checkPrices } from "../prices";
 import { autoWrite, autoWriteFixes, planWeek, weekPlanned } from "../content";
 import { processQueue } from "../publisher";
 import { runIndex, runWatches, runReport } from "../extras";
-import { syncArticles, refreshIdeas } from "../planner";
+import { syncArticles, refreshIdeas, autoQueue } from "../planner";
+import { runReminders } from "../reminders";
 
 export type Job = { project: string; kind: string; auto?: boolean; ids?: number[]; user?: string; [k: string]: unknown };
 
@@ -182,6 +183,10 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
     try {
       const dow = new Date().getDay(); // Thu=4, Fri=5, Sat=6
       if ((dow === 4 || dow === 5) && !weekPlanned(p.id)) steps.push(`برنامه هفته: ${planWeek(p).length} پست`);
+      progress(0, 3, "انتخاب موضوع مقاله");
+      const aq = await autoQueue(p);
+      if (aq.queued) steps.push(`موضوع جدید در صف: ${aq.queued}`);
+      else if (aq.no_ideas) steps.push("ایده‌ای برای مقاله نبود (کلمات هدف، Search Console یا کاتالوگ را بررسی کنید)");
       progress(1, 3, "نوشتن محتوای در صف");
       const w = await autoWrite(p.id, undefined, Number(job.limit) || 4);
       steps.push(`نوشته شد: ${w.written}${w.errors.length ? ` (خطا: ${w.errors.join("؛ ").slice(0, 200)})` : ""}`);
@@ -275,6 +280,15 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
     try {
       const r = runReport(p);
       return { status: "ok", summary: r };
+    } catch (e) {
+      return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
+    }
+  }
+  if (job.kind === "reminders") {
+    const p = project(job.project);
+    if (!p) return { status: "error", error: "پروژه پیدا نشد" };
+    try {
+      return { status: "ok", summary: await runReminders(p) };
     } catch (e) {
       return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
     }

@@ -255,6 +255,20 @@ export function queueIdea(project: ProjectRow, ideaId: number, auto = false) {
   return cid;
 }
 
+/** Called by the scheduled "content" job: when no article is waiting to be written, picks the
+ * best fresh ideas (from target keywords, Search Console queries and uncovered catalog groups)
+ * and queues them, so the job always has something to write. Never more than plan.per_run a run. */
+export async function autoQueue(project: ProjectRow, n = getPlan(project.id).per_run): Promise<{ queued: number; no_ideas: boolean }> {
+  const pid = project.id;
+  const waiting = one<{ n: number }>("SELECT COUNT(*) n FROM content WHERE project_id=? AND kind='article' AND status IN ('queued','writing')", pid)!.n;
+  if (waiting) return { queued: 0, no_ideas: false };
+  try { await syncArticles(project); } catch { /* site unreachable: dedupe against the last synced list */ }
+  refreshIdeas(project);
+  const pending = ideas(pid).filter((i) => i.status === "idea").slice(0, Math.max(1, Math.min(MAX_PER_RUN, n)));
+  for (const i of pending) queueIdea(project, i.id, true);
+  return { queued: pending.length, no_ideas: !pending.length };
+}
+
 // ---------- weekly schedule ----------
 export type ContentPlan = { enabled: boolean; days: number[]; hour: number; per_run: number; ideate: boolean; auto_write: boolean; ig_weekly: boolean; ig_day: number };
 

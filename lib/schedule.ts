@@ -7,7 +7,7 @@ import type { ProjectRow } from "./projects";
 
 export const TEHRAN_OFFSET_MIN = 3 * 60 + 30;
 
-export type JobKey = "uptime" | "audit" | "articles" | "catalog" | "gsc" | "index" | "speed" | "watch" | "kwgap" | "prices" | "report" | "content";
+export type JobKey = "uptime" | "audit" | "articles" | "catalog" | "gsc" | "index" | "speed" | "watch" | "kwgap" | "prices" | "report" | "content" | "reminders";
 
 // key: [label, about, default hours, minimum hours, on by default]
 export const JOBS: Record<JobKey, [label: string, about: string, hours: number, minHours: number, onByDefault: boolean]> = {
@@ -23,6 +23,7 @@ export const JOBS: Record<JobKey, [label: string, about: string, hours: number, 
   prices: ["قیمت رقبا در ترب", "خواندن صفحه محصول ترب برای لینک‌هایی که داده‌اید", 168, 24, true],
   report: ["گزارش هفتگی", "ساخت گزارش و مقایسه با دوره قبل", 168, 24, true],
   content: ["تولید محتوا", "برنامه هفته اینستاگرام، نوشتن مقاله‌ها و پست‌های در صف با هوش مصنوعی، ثبت پیش‌نویس مقاله (منتشرنشده) روی سایت و ارسال کار امروز به تلگرام", 24, 6, true],
+  reminders: ["یادآوری کارهای مانده", "آخر شب بررسی می‌کند کارهای سایت (انتشار و بازبینی مقاله‌ها، کارهای باز؛ بدون اینستاگرام) انجام شده یا نه و موارد مانده را به گروه تلگرام یادآوری می‌کند", 24, 6, true],
 };
 
 const LEGACY: Partial<Record<JobKey, string>> = { uptime: "uptime", audit: "auto_audit", catalog: "auto_catalog", gsc: "auto_gsc", index: "auto_index", speed: "auto_speed", report: "weekly_report" };
@@ -47,7 +48,8 @@ export function get(project: ProjectRow): Record<JobKey, JobConfig> {
       on: cur.on ?? (typeof legacyOn === "boolean" ? legacyOn : onDefault),
       hours: Number(cur.hours || legacyHours[key] || hours),
       // Content runs at 9:00 Tehran by default so the team gets its day's tasks in the morning.
-      at: cur.at !== undefined ? cur.at : key === "content" ? 9 : null,
+      // Reminders run at 22:00 Tehran: end-of-day check of what's still not done.
+      at: cur.at !== undefined ? cur.at : key === "content" ? 9 : key === "reminders" ? 22 : null,
     };
   }
   return out;

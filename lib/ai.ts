@@ -3,7 +3,7 @@
 // writer (lib/content.ts's autoWrite) uses this for now — the other writer_requests "what"
 // kinds (fixes/ideas, and the kw/serp/cro/etc. agent/* endpoints) still assume an external
 // agent and are unchanged.
-const GATEWAY_URL = process.env.AI_GATEWAY_URL || "http://194.146.123.114:51091/v1/chat";
+const GATEWAY_URL = process.env.AI_GATEWAY_URL || "http://141.98.210.72:51091/v1/chat";
 const GATEWAY_TOKEN = process.env.AI_GATEWAY_TOKEN || "";
 const GATEWAY_MODEL = process.env.AI_GATEWAY_MODEL || "haiku";
 
