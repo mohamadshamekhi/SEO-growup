@@ -53,7 +53,7 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 
 test("card offers «اعمال در مقاله» as a system click", () => {
   const w = m.ga.get(aid)!.work;
-  assert.ok(w.steps.some((s) => s.who === "system" && s.state === "click" && s.text.includes("«اعمال در مقاله»")));
+  assert.ok(w.steps.some((s) => s.who === "system" && s.state === "click" && s.key === "body"));
   assert.ok(!w.steps.some((s) => s.who === "human" && /پرسش متداول/.test(s.text)));
 });
 
@@ -74,7 +74,7 @@ test("prepare shows preview only; apply writes the article and marks the step do
   const a = await m.body.applyBody(m.projects.project("p1")!, "admin", aid, pre.fix_id);
   assert.equal(patches.length, 1);
   assert.match(String(patches[0].body), /پرسش‌های متداول/);
-  assert.ok(a.work.steps.some((s) => s.text.includes("«اعمال در مقاله»") && s.state === "done"));
+  assert.ok(a.work.steps.some((s) => s.key === "body" && s.state === "done"));
 });
 
 test("article changed after preview: apply is refused", async () => {
@@ -84,4 +84,24 @@ test("article changed after preview: apply is refused", async () => {
   body = OLD + "<p>کسی دستی عوضش کرد</p>";
   await assert.rejects(m.body.applyBody(m.projects.project("p1")!, "admin", aid, pre.fix_id), /عوض شده/);
   assert.equal(patches.length, 1);
+});
+
+test("one click «به‌روزرسانی خودکار سایت»: title/meta and article body written, no preview step", async () => {
+  const now = Date.now() / 1000;
+  body = OLD;
+  const before = patches.length;
+  const id = Number(m.db.run(
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,created_by,created,updated) VALUES ('p1','k2','seo','optimize','لنز ۲','لنز آیفون ۱۷','https://stevemobile.com/blog/lens',50,'low','doing',?,'null','admin',?,?)",
+    JSON.stringify({ title: "لنز آیفون ۱۷ | راهنمای خرید محافظ لنز دوربین", meta: "راهنمای خرید محافظ لنز دوربین آیفون ۱۷ در استیو موبایل؛ تفاوت مدل‌های پرو و پرو مکس، انواع فلزی و شیشه‌ای و نکات انتخاب درست برای حفظ کیفیت عکاسی.", faq: [{ q: "فرق دارد؟", a: "بله" }] }), now, now,
+  ).lastInsertRowid);
+  aiOut = merged("<h2>پرسش‌های متداول</h2><h3>فرق دارد؟</h3><p>بله</p>");
+  const r = await m.body.autoUpdate(m.projects.project("p1")!, "admin", id);
+  assert.deepEqual(r.failed, []);
+  assert.deepEqual(r.done, ["عنوان و توضیح", "متن مقاله"]);
+  const sent = patches.slice(before);
+  assert.ok(sent.some((p) => p.title === "لنز آیفون ۱۷ | راهنمای خرید محافظ لنز دوربین"));
+  assert.ok(sent.some((p) => typeof p.meta_description === "string"));
+  assert.ok(sent.some((p) => /پرسش‌های متداول/.test(String(p.body || ""))));
+  assert.equal(r.action.work.owner, "done");
+  await assert.rejects(m.body.autoUpdate(m.projects.project("p1")!, "admin", id), /کار خودکاری/);
 });

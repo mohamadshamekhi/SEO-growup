@@ -79,6 +79,16 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
     } catch (e) { setErr(e instanceof ApiError ? e.message : "خطا"); setSugs((x) => [s, ...x]); }
   }
 
+  async function autoRun(a: Action) {
+    setBusy(`${a.id}:auto`); setErr("");
+    try {
+      const r = await call<{ action: Action; done: string[]; failed: string[] }>({ op: "auto", id: a.id });
+      setActs((x) => x.map((y) => (y.id === a.id ? r.action : y)));
+      if (r.failed.length) setErr(`انجام نشد — ${r.failed.join(" | ")}`);
+      if (r.done.length) showToast({ text: `روی سایت به‌روز شد: ${r.done.join(" و ")} (از تاریخچه قابل برگشت است).` });
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "به‌روزرسانی نشد"); } finally { setBusy(null); }
+  }
+
   async function bodyPrepare(a: Action) {
     setBusy(`${a.id}:body`); setErr("");
     try {
@@ -260,12 +270,18 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                         <button type="button" className="btn sm" disabled={!!busy || !pick[a.id]} onClick={() => assign(a)}>{busy === `${a.id}:assign` ? "در حال ارسال..." : "اساین و اطلاع در تلگرام"}</button>
                       </div>
                     )}
-                    {a.status === "doing" && a.work?.steps.some((x) => x.text.includes("«اعمال در مقاله»") && x.state === "click") && (
-                      <button type="button" className="btn sm primary" disabled={!!busy} aria-busy={busy === `${a.id}:body`} onClick={() => bodyPrepare(a)}>
-                        {busy === `${a.id}:body` ? "در حال آماده‌کردن متن جدید..." : "اعمال در مقاله"}
-                      </button>
+                    {a.status === "doing" && a.work?.steps.some((x) => !!x.key && x.state === "click") && (
+                      <>
+                        <button type="button" className="btn sm primary" disabled={!!busy} aria-busy={busy === `${a.id}:auto`} onClick={() => autoRun(a)}>
+                          {busy === `${a.id}:auto` ? "در حال به‌روزرسانی سایت..." : "به‌روزرسانی خودکار سایت"}
+                        </button>
+                        {a.work.steps.some((x) => x.key === "body" && x.state === "click") && (
+                          <button type="button" className="btn sm" disabled={!!busy} aria-busy={busy === `${a.id}:body`} onClick={() => bodyPrepare(a)}>
+                            {busy === `${a.id}:body` ? "در حال آماده‌کردن..." : "اول پیش‌نمایش متن"}
+                          </button>
+                        )}
+                      </>
                     )}
-                    {a.status === "doing" && hasTitleMeta && <button type="button" className="btn sm primary" disabled={!!busy} onClick={() => act(a, "apply")}>{busy === `${a.id}:apply` ? "در حال ثبت..." : "ثبت عنوان و توضیح روی سایت"}</button>}
                     {a.status === "doing" && a.kind === "social" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "telegram")}>{busy === `${a.id}:telegram` ? "..." : "ارسال به تلگرام تیم"}</button>}
                     {a.status === "doing" && !["article", "campaign", "plan_week", "fix_issues", "review_content"].includes(a.kind) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "redraft")}>{busy === `${a.id}:redraft` ? "..." : "پیش‌نویس تازه"}</button>}
                     {a.status === "doing" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "published")}>منتشر شد</button>}

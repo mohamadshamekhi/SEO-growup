@@ -1,4 +1,4 @@
-// «اعمال در مقاله» on an in-progress SEO action: the draft's new sections, FAQ and internal links
+// «به‌روزرسانی خودکار سایت» / «اول پیش‌نمایش متن» on an in-progress SEO action: the draft's new sections, FAQ and internal links
 // are merged into the live article body. Two explicit steps, never automatic:
 //   prepare → AI merges, guards check it, stored as a pending kw_refresh fix (preview shown)
 //   apply   → the human confirms, the fix goes through adapters.applyFixes (history + rollback);
@@ -8,7 +8,7 @@ import { one, run, now } from "./db";
 import { askAI, AIGatewayError } from "./ai";
 import * as adapters from "./adapters";
 import { upsertFix } from "./fix-upsert";
-import { get, type Action } from "./growth-actions";
+import { get, applyTitleMeta, type Action } from "./growth-actions";
 import { canApplyBody } from "./action-work";
 
 export { canApplyBody };
@@ -23,7 +23,7 @@ const words = (h: string) => text(h).split(" ").filter(Boolean).length;
 export function checkBody(old: string, merged: string): void {
   const imgs = old.match(IMG) || [];
   for (let i = 1; i <= imgs.length; i++) {
-    if (merged.split(`{{IMG${i}}}`).length - 1 !== 1) throw new Error("یکی از عکس‌های مقاله در متن جدید جا افتاده؛ دوباره «اعمال در مقاله» را بزنید.");
+    if (merged.split(`{{IMG${i}}}`).length - 1 !== 1) throw new Error("یکی از عکس‌های مقاله در متن جدید جا افتاده؛ دوباره «به‌روزرسانی خودکار سایت» را بزنید.");
   }
   if (/<script|<iframe|<style|\bon\w+\s*=|javascript:/i.test(merged)) throw new Error("متن جدید کد اجرایی دارد؛ ثبت نمی‌شود.");
   for (const m of old.matchAll(/<a\b[^>]*href="([^"]+)"/g)) {
@@ -82,11 +82,34 @@ export async function applyBody(project: ProjectRow, user: string, actionId: num
   const a = get(actionId);
   if (!a || (a as unknown as { project_id: string }).project_id !== project.id) throw new Error("کار پیدا نشد");
   const f = one<{ project_id: string; url: string; type: string; status: string }>("SELECT project_id,url,type,status FROM fixes WHERE id=?", fixId);
-  if (!f || f.project_id !== project.id || f.type !== "kw_refresh" || f.url !== a.url) throw new Error("پیش‌نمایش پیدا نشد؛ دوباره «اعمال در مقاله» را بزنید.");
+  if (!f || f.project_id !== project.id || f.type !== "kw_refresh" || f.url !== a.url) throw new Error("پیش‌نمایش پیدا نشد؛ دوباره «به‌روزرسانی خودکار سایت» را بزنید.");
   run("UPDATE fixes SET status='approved', apply_error='', updated=? WHERE id=?", now(), fixId);
   await adapters.applyFixes(project, [fixId], user);
   const st = one<{ status: string; apply_error: string }>("SELECT status, apply_error FROM fixes WHERE id=?", fixId)!;
   if (st.status !== "done") throw new Error(st.apply_error || "ثبت روی سایت ناموفق بود");
   run("UPDATE growth_actions SET draft=json_set(draft,'$.body_applied_at',?), updated=? WHERE id=?", now(), now(), actionId);
   return get(actionId)!;
+}
+
+/** «به‌روزرسانی خودکار سایت»: one click runs every pending system step on the live site —
+ * title/meta, then the article body — without a preview. Each step keeps its own guards and
+ * history/rollback; a failed step is reported and the others still run. */
+export async function autoUpdate(project: ProjectRow, user: string, actionId: number): Promise<{ action: Action; done: string[]; failed: string[] }> {
+  const a = get(actionId);
+  if (!a || (a as unknown as { project_id: string }).project_id !== project.id) throw new Error("کار پیدا نشد");
+  if (a.status !== "doing") throw new Error("این کار دیگر در حال انجام نیست.");
+  const done: string[] = [], failed: string[] = [];
+  const d = a.draft;
+  if (a.url && typeof d.title === "string" && typeof d.meta === "string" && !d.applied_at) {
+    try { await applyTitleMeta(project, user, actionId); done.push("عنوان و توضیح"); } catch (e) { failed.push(`عنوان و توضیح: ${(e as Error).message}`); }
+  }
+  if (canApplyBody(a) && !d.body_applied_at) {
+    try {
+      const pre = await prepareBody(project, actionId);
+      await applyBody(project, user, actionId, pre.fix_id);
+      done.push("متن مقاله");
+    } catch (e) { failed.push(`متن مقاله: ${(e as Error).message}`); }
+  }
+  if (!done.length && !failed.length) throw new Error("کار خودکاری برای این مورد نمانده؛ بقیه کار با نیروی متخصص است.");
+  return { action: get(actionId)!, done, failed };
 }

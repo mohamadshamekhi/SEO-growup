@@ -7,7 +7,7 @@ import { approval } from "./campaign-telegram";
 import type { Action, Kind } from "./growth-actions";
 
 export type WorkState = "running" | "click" | "todo" | "done";
-export type WorkStep = { who: "system" | "human"; text: string; state: WorkState };
+export type WorkStep = { who: "system" | "human"; text: string; state: WorkState; key?: "title_meta" | "body" };
 export type Work = { owner: "system" | "click" | "human" | "done"; steps: WorkStep[]; problem: string };
 
 type ProblemInput = Pick<Action, "kind" | "target" | "url" | "baseline">;
@@ -44,7 +44,7 @@ export function problemOf(a: ProblemInput): string {
   return "";
 }
 
-/** SEO action on an article whose draft has body changes the system can merge in («اعمال در مقاله»). */
+/** SEO action on an article whose draft has body changes the system can merge in («به‌روزرسانی خودکار سایت»). */
 export function canApplyBody(a: Pick<Action, "kind" | "url" | "draft">): boolean {
   const d = a.draft;
   const has = [d.add_sections, d.sections, d.update, d.faq, d.internal_links].some((v) => Array.isArray(v) && v.length);
@@ -62,13 +62,13 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   const S: WorkStep[] = [];
   const h = (text: string) => S.push({ who: "human", text, state: "todo" });
   if (typeof d.title === "string" && typeof d.meta === "string") {
-    if (url) S.push({ who: "system", text: "ثبت عنوان سئو و توضیح متا روی سایت (با دکمه «ثبت عنوان و توضیح روی سایت»)", state: d.applied_at ? "done" : "click" });
+    if (url) S.push({ who: "system", key: "title_meta", text: "ثبت عنوان سئو و توضیح متا روی سایت (با دکمه «به‌روزرسانی خودکار سایت»)", state: d.applied_at ? "done" : "click" });
     else h("ساخت صفحه جدید در سایت با عنوان، توضیح و آدرس پیش‌نویس");
   }
   const sec = len(d.add_sections) + len(d.sections) + len(d.update);
   if (canApplyBody({ kind, url, draft: d })) {
     const parts = [sec ? `${faNum(sec)} بخش` : "", len(d.faq) ? `${faNum(len(d.faq))} پرسش متداول` : "", len(d.internal_links) ? `${faNum(len(d.internal_links))} لینک داخلی` : ""].filter(Boolean).join("، ");
-    S.push({ who: "system", text: `اضافه کردن ${parts} به متن مقاله (با دکمه «اعمال در مقاله»)`, state: d.body_applied_at ? "done" : "click" });
+    S.push({ who: "system", key: "body", text: `اضافه کردن ${parts} به متن مقاله (با دکمه «به‌روزرسانی خودکار سایت»)`, state: d.body_applied_at ? "done" : "click" });
     if (len(d.checklist)) h(`بررسی نهایی صفحه طبق چک‌لیست (${faNum(len(d.checklist))} مورد)`);
     return S;
   }

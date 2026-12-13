@@ -41,5 +41,5 @@ test("published action: everything done", () => {
 test("article page: sections/FAQ/links are a system click («اعمال در مقاله»), not specialist work", () => {
   const w = workOf({ kind: "optimize", url: "https://x/blog/a", draft, status: "doing" });
   assert.deepEqual(w.steps.map((s) => [s.who, s.state]), [["system", "click"], ["system", "click"]]);
-  assert.match(w.steps[1].text, /«اعمال در مقاله»/);
+  assert.match(w.steps[1].text, /«به‌روزرسانی خودکار سایت»/);
 });
