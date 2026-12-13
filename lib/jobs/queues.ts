@@ -16,7 +16,7 @@
 // watch/kwgap/prices/report/apply/undo/index/articles/recheck) — an unknown kind still
 // records a real `runs` row with status='error' rather than faking success.
 import { autoDiscover } from "../rivals";
-import { afterIndexCheck } from "../indexing-auto";
+import { afterIndexCheck, bingKey } from "../indexing-auto";
 import { measure as measureActions } from "../growth-actions";
 import { run, one, q, now as dbNow } from "../db";
 import { project } from "../projects";
@@ -36,6 +36,8 @@ import { notify, processQueue, tgConfig, tgSend } from "../publisher";
 import { runIndex, runWatches, runReport } from "../extras";
 import { syncArticles, refreshIdeas, autoQueue } from "../planner";
 import { runReminders } from "../reminders";
+import { syncBacklinks } from "../backlinks";
+import { runLocal } from "../offsite/local";
 import { runStories } from "../stories";
 import { weeklyMessage } from "../weekly-message";
 import { runRoadmap } from "../roadmap";
@@ -320,8 +322,12 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
       const c = await offsiteChecks(p);
       const r = await runReadiness(p);
       const l = await recheckAll(p);
+      let backlinks: unknown = "بدون کلید بینگ";
+      if (bingKey(p.id)) { try { backlinks = await syncBacklinks(p); } catch (e) { backlinks = String((e as Error).message).slice(0, 120); } }
+      let local: unknown;
+      try { local = (await runLocal(p)).score; } catch (e) { local = String((e as Error).message).slice(0, 120); }
       const ok = Object.entries(c).filter(([k, v]) => k !== "at" && typeof v === "object" && v.ok).length;
-      return { status: "ok", summary: { checks_ok: ok, ai_blocked: r.robots.blocked.length, llms: r.llms.ok, links_checked: l.checked, links_live: l.live } };
+      return { status: "ok", summary: { checks_ok: ok, ai_blocked: r.robots.blocked.length, llms: r.llms.ok, links_checked: l.checked, links_live: l.live, backlinks, local } };
     } catch (e) {
       return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
     }

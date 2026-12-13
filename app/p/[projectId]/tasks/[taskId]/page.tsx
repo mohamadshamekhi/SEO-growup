@@ -7,6 +7,12 @@ import { role } from "@/lib/auth";
 import { getTask, comments } from "@/lib/task-flow";
 import { get as getAction } from "@/lib/growth-actions";
 import { TaskClient } from "./task-client";
+import { members } from "@/lib/action-assign";
+import { jalaliYmd } from "@/lib/intl/jalali";
+
+function dueIn(days: number): string {
+  return jalaliYmd(Date.now() + days * 86400000);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +38,8 @@ export default async function TaskPage({ params }: { params: Promise<{ projectId
         comments={comments(t.id)}
         isAssignee={!!user && t.assignee_id === user.id}
         canReview={r === "admin" || r === "editor"}
+        members={members(projectId)}
+        defaultDue={t.due || dueIn(3)}
       />
     </div>
   );

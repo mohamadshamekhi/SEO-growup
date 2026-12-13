@@ -167,3 +167,38 @@ export async function taskStep(p: ProjectRow, taskId: number, user: User, canRev
 export function comments(taskId: number) {
   return q<{ id: number; user_name: string; body: string; ts: number }>("SELECT id, user_name, body, ts FROM comments WHERE task_id=? ORDER BY id", taskId);
 }
+
+/** A task that doesn't come from an action (local SEO item, lost backlink, ...): title + written brief. */
+export function createTask(pid: string, by: string, title: string, brief: TaskBrief, ref = ""): number {
+  const t = now();
+  return Number(run("INSERT INTO tasks(project_id,title,ref,assignee_id,due,status,priority,brief,assigned_by,created_by,created,updated) VALUES (?,?,?,NULL,'','todo','normal',?,?,?,?,?)",
+    pid, title.slice(0, 300), ref, JSON.stringify(brief), by, by, t, t).lastInsertRowid);
+}
+
+/** Assign (or re-assign) any task from its own page; same Telegram notice and rollback as assignTask. */
+export async function assignExisting(p: ProjectRow, taskId: number, userId: number, by: string, opts: AssignOpts, baseUrl: string) {
+  const t = getTask(taskId);
+  if (!t || t.project_id !== p.id) throw new Error("کار پیدا نشد");
+  if (t.action_id) {
+    const r = await assignTask(p, t.action_id, userId, by, opts, baseUrl);
+    return getTask(r.task_id)!;
+  }
+  const u = one<User>("SELECT * FROM users WHERE id=? AND active=1", userId);
+  if (!u || !role(u, p.id)) throw new Error("این کاربر عضو پروژه نیست");
+  const due = String(opts.due || "").trim();
+  if (due && !DATE_RE.test(due)) throw new Error("مهلت را مثل ۱۴۰۵/۰۹/۲۵ وارد کنید");
+  const priority: Priority = opts.priority && opts.priority in PRIORITY_FA ? opts.priority : "normal";
+  const fa = (x: string) => x.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+  const b = t.briefObj;
+  await announce(p, [
+    `${mentionHtml(u.name, u.telegram_chat)} یک کار به شما اساین شد (${esc(p.name)})`,
+    `کار: ${esc(t.title)}`,
+    `مهلت: ${due ? fa(due) : "ندارد"} · اولویت: ${PRIORITY_FA[priority]}`,
+    b.problem ? `مشکل: ${esc(b.problem)}` : "",
+    b.steps.length ? `کار شما: ${esc(b.steps.map((s, i) => `${faNum(i + 1)}) ${s.text}`).join(" "))}` : "",
+    `از طرف: ${esc(by)}`,
+    `شرح کامل و چک‌لیست: ${esc(taskLink(baseUrl, p.id, t.id))}`,
+  ]);
+  run("UPDATE tasks SET assignee_id=?, due=?, priority=?, assigned_by=?, status='todo', review_note='', done_at=NULL, updated=? WHERE id=?", u.id, due, priority, by, now(), t.id);
+  return getTask(t.id)!;
+}

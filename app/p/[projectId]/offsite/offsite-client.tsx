@@ -18,7 +18,9 @@ type Readiness = { at: number; robots: Ok & { blocked: string[] }; llms: Ok; org
 type Check = { id: number; prompt: string; engine: string; mentioned: number; competitors: string; user_name: string; ts: number };
 type Summary = { asked: number; mentioned: number; engines: { id: string; name: string; asked: number; mentioned: number }[]; rivals: { name: string; n: number }[] };
 
-const TABS: [string, string][] = [["channels", "کانال‌ها"], ["outreach", "مقاله در سایت‌های دیگر"], ["ai", "هوش مصنوعی"]];
+import { BacklinksTab, LocalTab, type BacklinksView } from "./links-local";
+import type { LocalReport } from "@/lib/offsite/local";
+const TABS: [string, string][] = [["channels", "کانال‌ها"], ["outreach", "مقاله در سایت‌های دیگر"], ["backlinks", "بک‌لینک‌ها"], ["local", "سئوی محلی"], ["ai", "هوش مصنوعی"]];
 const CH_STATUS: Record<ChState["status"], string> = { todo: "انجام نشده", doing: "در حال انجام", done: "انجام شد", skip: "لازم نیست" };
 const OUT_CHIP: Record<string, string> = { draft: "", assigned: "info", published: "warn", live: "ok", no_link: "danger" };
 
@@ -26,6 +28,7 @@ export function OffsiteClient(props: {
   projectId: string; domain: string; canEdit: boolean; initialTab: string; users: { id: number; name: string }[];
   channels: Channels; outreach: Out[]; platforms: Record<string, Platform>; statusFa: Record<string, string>; targets: { url: string; label: string }[];
   readiness: Readiness; checks: Check[]; summary: Summary; prompts: string[]; engines: Record<string, string>; llms: string;
+  backlinks: BacklinksView; local: LocalReport | null;
 }) {
   const { projectId, canEdit } = props;
   const router = useRouter();
@@ -62,7 +65,7 @@ export function OffsiteClient(props: {
       <div className="ptabs" role="tablist" aria-label="بخش‌ها">
         {TABS.map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className="ptab" onClick={() => go(k)}>
-            {l} <span className="count">{faNum(k === "channels" ? props.channels.done : k === "outreach" ? props.outreach.length : props.checks.length)}</span>
+            {l} <span className="count">{faNum(k === "channels" ? props.channels.done : k === "outreach" ? props.outreach.length : k === "backlinks" ? props.backlinks.total : k === "local" ? (props.local?.checks.filter((c) => !c.ok).length ?? 0) : props.checks.length)}</span>
           </button>
         ))}
       </div>
@@ -76,6 +79,8 @@ export function OffsiteClient(props: {
       )}
       {tab === "channels" && <ChannelsTab {...props} post={post} busy={busy} />}
       {tab === "outreach" && <OutreachTab {...props} post={post} busy={busy} />}
+      {tab === "backlinks" && <BacklinksTab projectId={projectId} canEdit={canEdit} data={props.backlinks} post={post} busy={busy} />}
+      {tab === "local" && <LocalTab projectId={projectId} canEdit={canEdit} report={props.local} post={post} busy={busy} />}
       {tab === "ai" && <AiTab {...props} post={post} busy={busy} />}
     </div>
   );

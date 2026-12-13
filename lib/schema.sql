@@ -289,3 +289,10 @@ CREATE TABLE IF NOT EXISTS ai_checks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, prompt TEXT, engine TEXT,
   mentioned INTEGER, competitors TEXT DEFAULT '', user_name TEXT DEFAULT '', ts REAL
 );
+
+-- Backlinks from Bing Webmaster (GetLinkCounts / GetUrlLinks). lost_at set when a link stops being reported.
+CREATE TABLE IF NOT EXISTS inbound_links (
+  project_id TEXT NOT NULL, target TEXT NOT NULL, source TEXT NOT NULL, anchor TEXT DEFAULT '',
+  first_seen REAL NOT NULL, last_seen REAL NOT NULL, lost_at REAL,
+  PRIMARY KEY (project_id, target, source)
+);

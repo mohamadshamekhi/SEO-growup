@@ -9,6 +9,9 @@ import { overview } from "@/lib/offsite/channels";
 import * as outreach from "@/lib/offsite/outreach";
 import * as ai from "@/lib/offsite/ai-search";
 import { OffsiteClient } from "./offsite-client";
+import * as backlinks from "@/lib/backlinks";
+import { lastLocal } from "@/lib/offsite/local";
+import { bingKey } from "@/lib/indexing-auto";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +38,7 @@ export default async function OffsiteTab({ params, searchParams }: { params: Pro
         targets={outreach.targets(projectId)}
         readiness={ai.readiness(projectId)} checks={ai.checks(projectId)} summary={ai.summary(projectId)} prompts={ai.prompts(p)}
         engines={ai.ENGINES} llms={ai.llmsFile(p)}
+        backlinks={{ ...backlinks.summary(projectId), sync: backlinks.lastSync(projectId), hasKey: !!bingKey(projectId) }} local={lastLocal(projectId)}
       />
     </div>
   );

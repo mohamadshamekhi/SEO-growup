@@ -8,6 +8,8 @@ import { project } from "@/lib/projects";
 import { overview, setState } from "@/lib/offsite/channels";
 import * as outreach from "@/lib/offsite/outreach";
 import * as ai from "@/lib/offsite/ai-search";
+import { createTask } from "@/lib/task-flow";
+import { runLocal } from "@/lib/offsite/local";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       case "verify": out = await outreach.verify(p, id); break;
       case "remove": outreach.remove(pid, id); out = { ok: true }; break;
       case "ai_record": out = { id: ai.record(pid, b, gate.user.name), summary: ai.summary(pid) }; break;
+      case "local_check": out = await runLocal(p); break;
+      case "task": {
+        const steps = (Array.isArray(b.steps) ? b.steps : []).map((x: unknown) => ({ text: String(x).slice(0, 300), done: false })).slice(0, 10);
+        if (!String(b.title || "").trim() || !steps.length) throw new Error("عنوان و مراحل کار لازم است");
+        out = { id: createTask(pid, gate.user.name, String(b.title), {
+          problem: String(b.problem || "").slice(0, 600), steps,
+          acceptance: (Array.isArray(b.acceptance) ? b.acceptance : []).map((x: unknown) => String(x).slice(0, 300)).slice(0, 6),
+        }, String(b.ref || "").slice(0, 300)) };
+        break;
+      }
       case "ai_remove": ai.removeCheck(pid, id); out = { ok: true, summary: ai.summary(pid) }; break;
       default: return NextResponse.json({ error: "عملیات ناشناخته" }, { status: 400 });
     }

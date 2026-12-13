@@ -13,9 +13,13 @@ type Comment = { id: number; user_name: string; body: string; ts: number };
 const STATUS_CHIP: Record<TaskStatus, string> = { todo: "", doing: "info", review: "warn", done: "good" };
 const fa = (s: string) => s.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 
-export function TaskClient({ task: init, draft, url, comments: initC, isAssignee, canReview }: {
+export function TaskClient({ task: init, draft, url, comments: initC, isAssignee, canReview, members, defaultDue }: {
   task: Task; draft: Record<string, unknown> | null; url: string; comments: Comment[]; isAssignee: boolean; canReview: boolean;
+  members: { id: number; name: string }[]; defaultDue: string;
 }) {
+  const [who, setWho] = useState("");
+  const [due, setDue] = useState(defaultDue);
+  const [prio, setPrio] = useState<Priority>(init.priority || "normal");
   const router = useRouter();
   const [t, setT] = useState(init);
   const [cs, setCs] = useState(initC);
@@ -29,8 +33,9 @@ export function TaskClient({ task: init, draft, url, comments: initC, isAssignee
   async function step(body: Record<string, unknown>, key: string) {
     setBusy(key); setErr("");
     try {
-      const n = await api<{ status: TaskStatus; review_note: string; briefObj: TaskBrief }>(`/api/tasks/${t.id}/step`, { method: "POST", body });
-      setT((x) => ({ ...x, status: n.status, review_note: n.review_note, brief: n.briefObj }));
+      const n = await api<{ status: TaskStatus; review_note: string; briefObj: TaskBrief; due: string; priority: Priority; assigned_by: string }>(`/api/tasks/${t.id}/step`, { method: "POST", body });
+      setT((x) => ({ ...x, status: n.status, review_note: n.review_note, brief: n.briefObj, due: n.due, priority: n.priority, assigned_by: n.assigned_by, assignee: body.op === "assign" ? members.find((m) => m.id === Number(body.user_id))?.name || x.assignee : x.assignee }));
+      if (body.op === "assign") setWho("");
       if (body.op === "reject") setNote("");
       router.refresh();
     } catch (e) { setErr(e instanceof ApiError ? e.message : "خطا"); } finally { setBusy(""); }
@@ -59,6 +64,22 @@ export function TaskClient({ task: init, draft, url, comments: initC, isAssignee
         {url && <p className="ltr mono small seo-url" style={{ marginTop: 8 }}>{decodeURIComponent(url)}</p>}
       </div>
 
+      {canReview && t.status !== "done" && (
+        <div className="panel row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <strong className="small">{t.assignee ? "تغییر مسئول" : "اساین به"}</strong>
+          <select aria-label="مسئول" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">انتخاب نفر...</option>
+            {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+          <input className="ltr" style={{ width: 110 }} aria-label="مهلت (شمسی)" value={due} onChange={(e) => setDue(e.target.value)} />
+          <select aria-label="اولویت" value={prio} onChange={(e) => setPrio(e.target.value as Priority)}>
+            {(Object.entries(PRIORITY_FA) as [Priority, string][]).map(([k, l]) => <option key={k} value={k}>اولویت {l}</option>)}
+          </select>
+          <button type="button" className="btn primary sm" disabled={!!busy || !who} onClick={() => step({ op: "assign", user_id: Number(who), due: due.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))), priority: prio }, "assign")}>
+            {busy === "assign" ? "در حال ارسال..." : "اساین و اطلاع در تلگرام"}
+          </button>
+        </div>
+      )}
       {t.review_note && t.status !== "done" && <div className="panel work-problem" role="alert"><strong>برگشت برای اصلاح: </strong>{t.review_note}</div>}
       {err && <div className="err" role="alert">{err}</div>}
 
