@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { project } from "@/lib/projects";
 import { projectSummary, uptimeStats, priorities } from "@/lib/overview";
 import { checklist } from "@/lib/onboard";
+import { plan as roadmap } from "@/lib/roadmap";
 import { role } from "@/lib/auth";
 import { currentUser } from "@/lib/server/current-user";
 import { q } from "@/lib/db";
@@ -42,6 +43,7 @@ export default async function DashboardTab({ params }: { params: Promise<{ proje
   const s = projectSummary(p);
   const up = { day: uptimeStats(projectId, 24), week: uptimeStats(projectId, 168) };
   const setup = myRole === "admin" ? checklist(p) : null;
+  const rm = roadmap(p);
 
   const issueRows = q<{ code: string; severity: string }>("SELECT code, severity FROM issues WHERE project_id=? AND status='open'", projectId);
   const groups = new Map<string, { code: string; severity: string; n: number }>();
@@ -86,6 +88,49 @@ export default async function DashboardTab({ params }: { params: Promise<{ proje
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {rm.done < rm.total && (
+        <section className="panel" style={{ marginBottom: 14 }} aria-labelledby="rm-h">
+          <h3 id="rm-h">برنامه ۳۰ روزه رشد <span className="count">روز {faNum(rm.day)}</span></h3>
+          <div className="rm-bar" role="progressbar" aria-valuemin={0} aria-valuemax={rm.total} aria-valuenow={rm.done} aria-label="پیشرفت برنامه">
+            <span style={{ width: `${Math.round((rm.done / rm.total) * 100)}%` }} />
+          </div>
+          <p className="muted small">{faNum(rm.done)} از {faNum(rm.total)} قدم انجام شده. هر قدم با رسیدن داده‌اش خودکار تیک می‌خورد.</p>
+          {rm.today.length > 0 && (
+            <>
+              <h4 className="small" style={{ margin: "10px 0 4px" }}>کار امروز</h4>
+              <ul className="plain-list setup-steps">
+                {rm.today.map((st) => (
+                  <li key={st.key}>
+                    <span className={`dot${st.day < rm.day ? " bad" : ""}`} aria-hidden="true" />
+                    <span className="grow">
+                      <Link href={st.href}>{st.title}</Link>{st.progress && <span className="chip" style={{ marginInlineStart: 6 }}>{st.progress}</span>}
+                      {st.day < rm.day && <span className="chip warn" style={{ marginInlineStart: 6 }}>عقب افتاده</span>}
+                      <div className="muted small">{st.why}</div>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <details style={{ marginTop: 8 }}>
+            <summary className="small">همه قدم‌ها</summary>
+            {rm.phases.map((ph) => (
+              <div key={ph.id} style={{ marginTop: 8 }}>
+                <strong className="small">{ph.title} ({faNum(ph.steps.filter((x) => x.done).length)}/{faNum(ph.steps.length)})</strong>
+                <ul className="plain-list setup-steps">
+                  {ph.steps.map((st) => (
+                    <li key={st.key} className={st.done ? "is-done" : ""}>
+                      <span className={`dot${st.done ? " ok" : ""}`} aria-hidden="true" />
+                      <span className="grow"><Link href={st.href}>روز {faNum(st.day)}: {st.title}</Link>{st.progress && !st.done && <span className="muted small"> ({st.progress})</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
         </section>
       )}
 

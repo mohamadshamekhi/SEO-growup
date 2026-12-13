@@ -8,6 +8,7 @@ import { project, projects, slugify, cleanProject } from "@/lib/projects";
 import { projectSummary } from "@/lib/overview";
 import { enqueue } from "@/lib/jobs/queues";
 import { detect } from "@/lib/onboard";
+import { startedAt } from "@/lib/roadmap";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,9 @@ export async function POST(req: NextRequest) {
   run(`INSERT INTO projects(${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, ...values);
   enqueue({ project: pid, kind: "audit" });
   enqueue({ project: pid, kind: "catalog" });
+  // New site: start everything the 30-day plan (lib/roadmap.ts) reads, so day 1 already has data.
+  for (const kind of ["gsc", "speed", "kwgap", "offsite"]) enqueue({ project: pid, kind });
+  startedAt(pid);
   const p = project(pid)!;
   detect(p).catch(() => {}); // a site that's down shows as an open onboarding step, not a crash here
   return NextResponse.json(projectSummary(p));

@@ -793,3 +793,7 @@ article.todo-card { grid-template-columns: 1fr auto; }
 .nav-group-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
 .nav-group-body[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-group-chev { transition: none; } }
+
+/* 30-day roadmap progress (dash) */
+.rm-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin: 8px 0 6px; }
+.rm-bar > span { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
