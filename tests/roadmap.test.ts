@@ -40,3 +40,20 @@ test("30-day plan: day count, done read from data, today's 3 (overdue first)", a
   assert.equal(b.today.length, 3);
   assert.ok(b.today.every((x) => !x.done && x.day <= 30));
 });
+
+test("morning Telegram: today's steps, group rules, once a day", async () => {
+  const { todayMessage, runRoadmap, startedAt } = await import("../lib/roadmap");
+  const { project } = await import("../lib/projects");
+  const p = project("p1")!;
+  const t0 = startedAt("p1");
+  const m = todayMessage(p, t0 + 9 * 86400)!;
+  assert.match(m, /^برنامه رشد s، روز ۱۰ از ۳۰/);
+  assert.match(m, /کار امروز:\n۱\) ممیزی فنی و خواندن محصولات - عقب افتاده: /);
+  assert.ok(m.split("\n").length <= 8);
+  assert.doesNotMatch(m, /[?؟]|\/p\/|http|\*\*|#/);
+  const sent: string[] = [];
+  const send = async (t: string) => { sent.push(t); };
+  assert.deepEqual(await runRoadmap(p, send, "1405/09/22", t0), { sent: true });
+  assert.equal((await runRoadmap(p, send, "1405/09/22", t0)).sent, false);
+  assert.equal(sent.length, 1);
+});

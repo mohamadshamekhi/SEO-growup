@@ -7,7 +7,7 @@ import type { ProjectRow } from "./projects";
 
 export const TEHRAN_OFFSET_MIN = 3 * 60 + 30;
 
-export type JobKey = "uptime" | "audit" | "articles" | "catalog" | "gsc" | "index" | "speed" | "watch" | "kwgap" | "prices" | "report" | "content" | "reminders" | "stories" | "offsite";
+export type JobKey = "uptime" | "audit" | "articles" | "catalog" | "gsc" | "index" | "speed" | "watch" | "kwgap" | "prices" | "report" | "content" | "reminders" | "stories" | "offsite" | "roadmap";
 
 // key: [label, about, default hours, minimum hours, on by default]
 export const JOBS: Record<JobKey, [label: string, about: string, hours: number, minHours: number, onByDefault: boolean]> = {
@@ -25,6 +25,7 @@ export const JOBS: Record<JobKey, [label: string, about: string, hours: number, 
   content: ["تولید محتوا", "برنامه هفته اینستاگرام، نوشتن مقاله‌ها و پست‌های در صف با هوش مصنوعی، ثبت پیش‌نویس مقاله (منتشرنشده) روی سایت و ارسال کار امروز به تلگرام", 24, 6, true],
   reminders: ["یادآوری کارهای مانده", "آخر شب بررسی می‌کند کارهای سایت (انتشار و بازبینی مقاله‌ها، کارهای باز؛ بدون اینستاگرام) انجام شده یا نه و موارد مانده را به گروه تلگرام یادآوری می‌کند", 24, 6, true],
   stories: ["پیشنهاد استوری روزانه", "هر روز ۳ محصول موجود (پرفروش، پربازدید کم‌خرید، پرجستجو، موجودی بالا) با ایده و متن استوری برای تیم اینستاگرام به تلگرام می‌فرستد", 24, 6, true],
+  roadmap: ["کار روزانه برنامه ۳۰ روزه", "هر صبح ۳ قدم امروزِ برنامه رشد سایت (اول کارهای عقب‌افتاده) را برای تیم سایت به تلگرام می‌فرستد؛ وقتی همه قدم‌ها انجام شد دیگر چیزی نمی‌فرستد", 24, 6, true],
   offsite: ["حضور بیرون سایت", "آمادگی برای ترب/ایمالز و نقشه‌ها، دسترسی ربات‌های هوش مصنوعی و llms.txt، و سالم بودن لینک‌های منتشرشده در سایت‌های دیگر را بررسی می‌کند", 168, 24, true],
 };
 
@@ -51,7 +52,7 @@ export function get(project: ProjectRow): Record<JobKey, JobConfig> {
       hours: Number(cur.hours || legacyHours[key] || hours),
       // Content runs at 9:00 Tehran by default so the team gets its day's tasks in the morning.
       // Reminders run at 22:00 Tehran: end-of-day check of what's still not done.
-      at: cur.at !== undefined ? cur.at : key === "content" ? 9 : key === "reminders" ? 22 : key === "stories" ? 10 : null,
+      at: cur.at !== undefined ? cur.at : key === "content" ? 9 : key === "reminders" ? 22 : key === "stories" ? 10 : key === "roadmap" ? 9 : null,
     };
   }
   return out;

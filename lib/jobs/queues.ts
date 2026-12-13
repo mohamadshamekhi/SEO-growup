@@ -32,12 +32,15 @@ import { undoBatch, watch as policyWatch } from "../policy";
 import { dropFailed, track as trackKeywords } from "../keywords";
 import { check as checkPrices } from "../prices";
 import { autoWrite, autoWriteFixes, planWeek, weekPlanned } from "../content";
-import { notify, processQueue } from "../publisher";
+import { notify, processQueue, tgConfig, tgSend } from "../publisher";
 import { runIndex, runWatches, runReport } from "../extras";
 import { syncArticles, refreshIdeas, autoQueue } from "../planner";
 import { runReminders } from "../reminders";
 import { runStories } from "../stories";
 import { weeklyMessage } from "../weekly-message";
+import { runRoadmap } from "../roadmap";
+import { jalaliToday } from "../planner";
+import { jalaliStr } from "../reminder-messages";
 import { runChecks as offsiteChecks } from "../offsite/channels";
 import { runReadiness } from "../offsite/ai-search";
 import { recheckAll } from "../offsite/outreach";
@@ -296,6 +299,16 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
     if (!p) return { status: "error", error: "پروژه پیدا نشد" };
     try {
       return { status: "ok", summary: await runStories(p) };
+    } catch (e) {
+      return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
+    }
+  }
+  if (job.kind === "roadmap") {
+    const p = project(job.project);
+    if (!p) return { status: "error", error: "پروژه پیدا نشد" };
+    if (!tgConfig(p.id)) return { status: "ok", summary: { sent: false, skipped: "تلگرام این پروژه تنظیم نشده" } };
+    try {
+      return { status: "ok", summary: await runRoadmap(p, (t) => tgSend(p.id, t), jalaliStr(jalaliToday(dbNow()))) };
     } catch (e) {
       return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
     }

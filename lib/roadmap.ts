@@ -78,3 +78,21 @@ export function plan(p: ProjectRow, now = dbNow()): { day: number; phases: Phase
   if (today.length < 3) today.push(...all.filter((x) => !x.done && x.day > day).slice(0, 3 - today.length));
   return { day, phases, done: all.filter((x) => x.done).length, total: all.length, today };
 }
+
+/** Morning Telegram for the site team: today's plan steps. Plain text, no questions, no panel links, ≤ 8 lines. */
+export function todayMessage(p: ProjectRow, now = dbNow()): string | null {
+  const r = plan(p, now);
+  if (!r.today.length || r.done >= r.total) return null;
+  const lines = [`برنامه رشد ${p.name}، روز ${r.day.toLocaleString("fa-IR")} از ۳۰ (${r.done.toLocaleString("fa-IR")} از ${r.total.toLocaleString("fa-IR")} قدم انجام شده)`, "کار امروز:"];
+  r.today.forEach((s, i) => lines.push(`${(i + 1).toLocaleString("fa-IR")}) ${s.title}${s.progress ? ` (${s.progress.replace(/\d+/g, (d) => Number(d).toLocaleString("fa-IR"))})` : ""}${s.day < r.day ? " - عقب افتاده" : ""}: ${s.why}`));
+  return lines.slice(0, 8).join("\n");
+}
+
+export async function runRoadmap(p: ProjectRow, send: (text: string) => Promise<unknown>, today: string, now = dbNow()): Promise<{ sent: boolean; skipped?: string }> {
+  if (getSetting<string>(`roadmap_sent:${p.id}`, "") === today) return { sent: false, skipped: "پیام امروز قبلاً ارسال شده" };
+  const msg = todayMessage(p, now);
+  if (!msg) return { sent: false, skipped: "همه قدم‌های برنامه انجام شده" };
+  await send(msg);
+  setSetting(`roadmap_sent:${p.id}`, today);
+  return { sent: true };
+}
