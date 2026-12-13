@@ -74,9 +74,18 @@ export async function tgSend(pid: string, text: string, topic: "site" | "instagr
   await post(c, c.chat, mention ? `${mention}\n${text}` : text);
 }
 
-async function post(c: TgConfig, chat: string, msg: string) {
+/** One short HTML message to the group (no default mention: the caller mentions whom it means). */
+export async function tgSendHtml(pid: string, html: string) {
+  const c = tgConfig(pid);
+  if (!c) throw new Error("تلگرام این پروژه تنظیم نشده");
+  if (FORBIDDEN.test(html)) throw new Error("متن پیام مجاز نیست");
+  if (html.length > 3900) throw new Error("پیام بیش از حد بلند است");
+  await post(c, c.chat, html, "HTML");
+}
+
+async function post(c: TgConfig, chat: string, msg: string, parseMode?: "HTML") {
   for (let i = 0; i < msg.length; i += 3900) {
-    const body = JSON.stringify({ chat_id: chat, text: msg.slice(i, i + 3900), disable_web_page_preview: true });
+    const body = JSON.stringify({ chat_id: chat, text: msg.slice(i, i + 3900), disable_web_page_preview: true, ...(parseMode ? { parse_mode: parseMode } : {}) });
     let res: Response;
     try {
       res = await proxiedFetch(`${TG_API}/bot${c.token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body, cache: "no-store", signal: AbortSignal.timeout(30_000) });

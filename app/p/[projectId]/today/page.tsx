@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { members } from "@/lib/action-assign";
 import { project } from "@/lib/projects";
 import { suggestions, list } from "@/lib/growth-actions";
 import { currentUser } from "@/lib/server/current-user";
@@ -24,7 +25,7 @@ export default async function TodayTab({ params, searchParams }: { params: Promi
     <div>
       <div className="page-head"><div className="head-title"><h1>امروز چه کنم</h1></div></div>
       <p className="page-note">{today} · کارهایی که بیشترین اثر را روی رشد سایت، پیج و فروش دارند؛ از سئو و محتوا تا اینستاگرام، کمپین و رقبا. «انجامش بده» پیش‌نویس آماده می‌سازد؛ هیچ چیز بدون تأیید شما منتشر نمی‌شود.</p>
-      <TodayClient projectId={projectId} suggestions={suggestions(p)} actions={list(projectId)} canEdit={r === "admin" || r === "editor"} initialTab={sp.tab || (sp.a ? "doing" : "todo")} openId={sp.a ? Number(sp.a) : null} />
+      <TodayClient projectId={projectId} suggestions={suggestions(p)} actions={list(projectId)} members={members(projectId)} canEdit={r === "admin" || r === "editor"} initialTab={sp.tab || (sp.a ? "doing" : "todo")} openId={sp.a ? Number(sp.a) : null} />
     </div>
   );
 }

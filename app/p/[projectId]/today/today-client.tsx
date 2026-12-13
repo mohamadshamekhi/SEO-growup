@@ -7,6 +7,7 @@ import { faNum } from "@/lib/intl/fa";
 import { formatJalali } from "@/lib/intl/jalali";
 import { DraftView } from "@/components/DraftView";
 import type { Suggestion, Action, Kind } from "@/lib/growth-actions";
+import type { Member, Assignee } from "@/lib/action-assign";
 
 const KIND_FA: Record<Kind, string> = {
   landing: "صفحه دسته/لندینگ", article: "مقاله", optimize: "بهینه‌سازی صفحه", refresh: "به‌روزرسانی صفحه", social: "پست/ریل",
@@ -24,8 +25,8 @@ const TABS = [["todo", "پیشنهادهای امروز"], ["doing", "در حا�
 
 type Toast = { text: string; undo?: () => void } | null;
 
-export function TodayClient({ projectId, suggestions: initS, actions: initA, canEdit, initialTab, openId }: {
-  projectId: string; suggestions: Suggestion[]; actions: Action[]; canEdit: boolean; initialTab: string; openId: number | null;
+export function TodayClient({ projectId, suggestions: initS, actions: initA, canEdit, initialTab, openId, members }: {
+  projectId: string; suggestions: Suggestion[]; actions: Action[]; canEdit: boolean; members: Member[]; initialTab: string; openId: number | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -38,6 +39,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
   const [err, setErr] = useState("");
   const [toast, setToast] = useState<Toast>(null);
   const [open, setOpen] = useState<number | null>(openId);
+  const [pick, setPick] = useState<Record<number, string>>({});
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { if (openId) document.getElementById(`a-${openId}`)?.scrollIntoView({ block: "center" }); }, [openId]);
@@ -73,6 +75,18 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
       await call({ op: "dismiss", suggestion: s });
       showToast({ text: `«${s.title}» رد شد.`, undo: async () => { await call({ op: "restore", key: s.key }); setSugs((x) => [s, ...x]); setToast(null); } });
     } catch (e) { setErr(e instanceof ApiError ? e.message : "خطا"); setSugs((x) => [s, ...x]); }
+  }
+
+  async function assign(a: Action) {
+    const uid = Number(pick[a.id] || 0);
+    if (!uid) { setErr("اول یک نفر را انتخاب کنید."); return; }
+    setBusy(`${a.id}:assign`); setErr("");
+    try {
+      const r = await call<{ assignee: Assignee }>({ op: "assign", id: a.id, user_id: uid });
+      setActs((x) => x.map((y) => (y.id === a.id ? { ...y, draft: { ...y.draft, assignee: r.assignee } } : y)));
+      setPick((x) => ({ ...x, [a.id]: "" }));
+      showToast({ text: `به ${r.assignee.name} اساین شد و در گروه تلگرام با لینک کار اطلاع داده شد.` });
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "اساین نشد"); } finally { setBusy(null); }
   }
 
   async function act(a: Action, op: "redraft" | "apply" | "telegram" | "published" | "doing") {
@@ -183,6 +197,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                     <span className="muted small">{formatJalali(a.created * 1000)}</span>
                   </div>
                   <h3>{a.title}</h3>
+                  {(a.draft.assignee as Assignee | undefined)?.name && <p className="small">مسئول: <strong>{(a.draft.assignee as Assignee).name}</strong> <span className="muted">(اساین توسط {(a.draft.assignee as Assignee).by})</span></p>}
                   {a.url && <p className="ltr mono small seo-url" style={{ maxWidth: "100%" }}>{decodeURIComponent(a.url)}</p>}
                   {a.status === "doing" && a.work?.steps.length > 0 && (
                     <div className="work-split">
@@ -213,6 +228,15 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                 </div>
                 {canEdit && (
                   <div className="todo-acts">
+                    {a.status === "doing" && members.length > 0 && (
+                      <div className="row" style={{ gap: 4 }}>
+                        <select aria-label={`اساین «${a.title}» به`} value={pick[a.id] || ""} onChange={(e) => setPick((x) => ({ ...x, [a.id]: e.target.value }))}>
+                          <option value="">{(a.draft.assignee as Assignee | undefined)?.name ? "تغییر مسئول..." : "اساین به..."}</option>
+                          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        </select>
+                        <button type="button" className="btn sm" disabled={!!busy || !pick[a.id]} onClick={() => assign(a)}>{busy === `${a.id}:assign` ? "در حال ارسال..." : "اساین و اطلاع در تلگرام"}</button>
+                      </div>
+                    )}
                     {a.status === "doing" && hasTitleMeta && <button type="button" className="btn sm primary" disabled={!!busy} onClick={() => act(a, "apply")}>{busy === `${a.id}:apply` ? "در حال ثبت..." : "ثبت عنوان و توضیح روی سایت"}</button>}
                     {a.status === "doing" && a.kind === "social" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "telegram")}>{busy === `${a.id}:telegram` ? "..." : "ارسال به تلگرام تیم"}</button>}
                     {a.status === "doing" && !["article", "campaign", "plan_week", "fix_issues", "review_content"].includes(a.kind) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "redraft")}>{busy === `${a.id}:redraft` ? "..." : "پیش‌نویس تازه"}</button>}
