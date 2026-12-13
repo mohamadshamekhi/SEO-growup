@@ -18,7 +18,7 @@
 import { autoDiscover } from "../rivals";
 import { afterIndexCheck } from "../indexing-auto";
 import { measure as measureActions } from "../growth-actions";
-import { run, one, now as dbNow } from "../db";
+import { run, one, q, now as dbNow } from "../db";
 import { project } from "../projects";
 import { ping } from "../tools";
 import { pull as gscPull } from "../gsc";
@@ -337,6 +337,23 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
   }
   void progress;
   return { status: "error", error: `نوع کار ناشناخته: ${job.kind}` };
+}
+
+/** The queue lives in memory: a restart (every deploy) kills whatever was running and leaves its
+ * run row at 'running' forever. Since the scheduler counts the attempt's start time, that job then
+ * waited a full interval (24h+) before trying again — audit/catalog/kwgap stayed empty for days.
+ * Called once at boot, before the workers: close those rows as interrupted and queue them again. */
+export function recoverInterrupted(): { project: string; kind: string }[] {
+  const rows = q<{ id: number; project_id: string; kind: string }>("SELECT id, project_id, kind FROM runs WHERE finished_at IS NULL");
+  if (!rows.length) return [];
+  run("UPDATE runs SET finished_at=?, status='error', error=? WHERE finished_at IS NULL", Date.now() / 1000, "با ری‌استارت سرور (دیپلوی) نیمه‌کاره ماند؛ دوباره در صف قرار گرفت");
+  const again: { project: string; kind: string }[] = [];
+  for (const r of rows) {
+    if (r.kind === "uptime" || again.some((x) => x.project === r.project_id && x.kind === r.kind)) continue;
+    if (!project(r.project_id)) continue;
+    if (enqueue({ project: r.project_id, kind: r.kind, auto: true })) again.push({ project: r.project_id, kind: r.kind });
+  }
+  return again;
 }
 
 export async function startWorker(lane: Lane, slot: "current" | "writing" | "reading") {

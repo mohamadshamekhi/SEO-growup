@@ -230,7 +230,7 @@ export function analyse(project: ProjectRow, limit = 300) {
   const pid = project.id;
   const pages = q<{ domain: string; url: string; title: string; h1: string; h2: string; ts: number }>("SELECT * FROM comp_pages WHERE project_id=?", pid)
     .filter((p) => !MARKETPLACE_HOSTS.has(p.domain.replace(/^www\./, ""))); // marketplaces rank for everything; not topical rivals
-  if (!pages.length) return { rows: [] as GapRow[], competitors: [], summary: {} as Record<string, number>, off_topic: 0, ignored_count: 0, has_gsc: false, failed: lastFailed(pid) };
+  if (!pages.length) return { rows: [] as GapRow[], competitors: [], summary: {} as Record<string, number>, off_topic: 0, ignored_count: 0, has_gsc: !!one("SELECT 1 FROM gsc_snap WHERE project_id=? LIMIT 1", pid), failed: lastFailed(pid) };
 
   const perHost = new Map<string, number>();
   for (const p of pages) perHost.set(p.domain, (perHost.get(p.domain) || 0) + 1);

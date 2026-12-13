@@ -7,7 +7,7 @@ import { parse } from "node:url";
 import next from "next";
 import { initDb } from "./lib/db-init";
 import { startScheduler } from "./lib/jobs/scheduler";
-import { startWorker } from "./lib/jobs/queues";
+import { recoverInterrupted, startWorker } from "./lib/jobs/queues";
 import { icuSmokeTest } from "./lib/intl/jalali";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -31,6 +31,8 @@ async function main() {
   await app.prepare();
 
   if (process.env.HUB_NO_JOBS !== "1") {
+    const again = recoverInterrupted();
+    if (again.length) console.log(`[jobs] re-queued after restart: ${again.map((j) => `${j.project}/${j.kind}`).join(", ")}`);
     startWorker("jobs", "current");
     startWorker("writeJobs", "writing");
     startWorker("readJobs", "reading");
