@@ -4,10 +4,11 @@
 import { q } from "./db";
 import { faNum } from "./intl/fa";
 import { approval } from "./campaign-telegram";
+import { canAutoFix } from "./issue-autofix";
 import type { Action, Kind } from "./growth-actions";
 
 export type WorkState = "running" | "click" | "todo" | "done";
-export type WorkStep = { who: "system" | "human"; text: string; state: WorkState; key?: "title_meta" | "body" };
+export type WorkStep = { who: "system" | "human"; text: string; state: WorkState; key?: "title_meta" | "body" | "landing" | "issues" };
 export type Work = { owner: "system" | "click" | "human" | "done"; steps: WorkStep[]; problem: string };
 
 type ProblemInput = Pick<Action, "kind" | "target" | "url" | "baseline">;
@@ -48,7 +49,7 @@ export function problemOf(a: ProblemInput): string {
 export function canApplyBody(a: Pick<Action, "kind" | "url" | "draft">): boolean {
   const d = a.draft;
   const has = [d.add_sections, d.sections, d.update, d.faq, d.internal_links].some((v) => Array.isArray(v) && v.length);
-  return ["optimize", "refresh"].includes(a.kind) && /\/blog\//.test(a.url || "") && has;
+  return ["optimize", "refresh"].includes(a.kind) && /\/(blog|product)\//.test(a.url || "") && has;
 }
 
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
@@ -63,20 +64,22 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   const h = (text: string) => S.push({ who: "human", text, state: "todo" });
   if (typeof d.title === "string" && typeof d.meta === "string") {
     if (url) S.push({ who: "system", key: "title_meta", text: "ثبت عنوان سئو و توضیح متا روی سایت (با دکمه «به‌روزرسانی خودکار سایت»)", state: d.applied_at ? "done" : "click" });
+    else if (kind === "landing") S.push({ who: "system", key: "landing", text: "ساخت صفحه به‌صورت مقاله پیش‌نویس (منتشرنشده) روی سایت (با دکمه «به‌روزرسانی خودکار سایت»)", state: "click" });
     else h("ساخت صفحه جدید در سایت با عنوان، توضیح و آدرس پیش‌نویس");
   }
   const sec = len(d.add_sections) + len(d.sections) + len(d.update);
   if (canApplyBody({ kind, url, draft: d })) {
     const parts = [sec ? `${faNum(sec)} بخش` : "", len(d.faq) ? `${faNum(len(d.faq))} پرسش متداول` : "", len(d.internal_links) ? `${faNum(len(d.internal_links))} لینک داخلی` : ""].filter(Boolean).join("، ");
-    S.push({ who: "system", key: "body", text: `اضافه کردن ${parts} به متن مقاله (با دکمه «به‌روزرسانی خودکار سایت»)`, state: d.body_applied_at ? "done" : "click" });
+    S.push({ who: "system", key: "body", text: `اضافه کردن ${parts} به ${/\/product\//.test(url) ? "توضیحات محصول" : "متن مقاله"} (با دکمه «به‌روزرسانی خودکار سایت»)`, state: d.body_applied_at ? "done" : "click" });
     if (len(d.checklist)) h(`بررسی نهایی صفحه طبق چک‌لیست (${faNum(len(d.checklist))} مورد)`);
     return S;
   }
+  if (kind === "landing" && !url) return S;
   if (d.h1) h("تغییر تیتر اصلی (H1) صفحه");
   if (sec) h(`اضافه یا بازنویسی ${faNum(sec)} بخش از متن صفحه طبق «ساختار تیترها»`);
   if (len(d.faq)) h(`اضافه کردن ${faNum(len(d.faq))} پرسش متداول به صفحه`);
   if (len(d.internal_links)) h(`گذاشتن ${faNum(len(d.internal_links))} لینک داخلی`);
-  if (len(d.redirects)) h(`ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱`);
+  if (len(d.redirects)) h(`ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱ (برنامه‌نویس سایت؛ API سایت هنوز ریدایرکت دلخواه ندارد)`);
   if (len(d.steps)) h(`انجام ${faNum(len(d.steps))} قدم یکی‌سازی صفحه‌ها`);
   if (len(d.checklist)) h(`بررسی چک‌لیست (${faNum(len(d.checklist))} مورد)`);
   if (kind === "social") {
@@ -86,10 +89,10 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   return S;
 }
 
-export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status"> & Partial<Pick<Action, "target" | "baseline">>): Work {
+export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status"> & Partial<Pick<Action, "target" | "baseline">> & { project_id?: string }): Work {
   const d = a.draft;
   let steps: WorkStep[];
-  if (a.kind === "article" && typeof d.content_id === "number") {
+  if ((a.kind === "article" || a.kind === "landing") && typeof d.content_id === "number") {
     const st = contentStatuses([d.content_id])[0] || "";
     steps = [
       { who: "system", text: "نوشتن مقاله", state: ["queued", "writing"].includes(st) ? "running" : "done" },
@@ -114,7 +117,13 @@ export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status"> & Pa
       { who: "human", text: "اجرای کمپین طبق برنامه توسط تیم", state: "todo" },
     ];
   } else if (a.kind === "fix_issues") {
-    steps = [{ who: "human", text: "رفع مشکلات فنی توسط برنامه‌نویس سایت (تب «سلامت فنی»)", state: "todo" }];
+    const open = a.project_id ? q<{ code: string; url: string }>("SELECT code, url FROM issues WHERE project_id=? AND status='open'", a.project_id) : [];
+    const auto = open.filter((i) => canAutoFix(i.code, i.url || "")).length;
+    steps = [];
+    if (auto) steps.push({ who: "system", key: "issues", text: `رفع خودکار ${faNum(auto)} مشکل فنی (با دکمه «به‌روزرسانی خودکار سایت»)`, state: "click" });
+    else if (d.issues_fixed_at) steps.push({ who: "system", key: "issues", text: "رفع خودکار مشکل‌های فنی قابل‌رفع", state: "done" });
+    if (open.length - auto > 0) steps.push({ who: "human", text: `رفع ${faNum(open.length - auto)} مشکل فنی دیگر توسط برنامه‌نویس سایت (تب «سلامت فنی»)`, state: "todo" });
+    if (!steps.length) steps.push({ who: "system", text: "مشکل فنی بازی نمانده", state: "done" });
   } else if (a.kind === "review_content") {
     steps = [{ who: "human", text: "بازبینی و تأیید محتوا در تب «محتوا»", state: "todo" }];
   } else {

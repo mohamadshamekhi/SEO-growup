@@ -4,11 +4,13 @@
 //   apply   → the human confirms, the fix goes through adapters.applyFixes (history + rollback);
 //             the adapter refuses if the article changed since prepare (base_hash).
 import crypto from "node:crypto";
-import { one, run, now } from "./db";
+import { one, q, run, now } from "./db";
 import { askAI, AIGatewayError } from "./ai";
 import * as adapters from "./adapters";
 import { upsertFix } from "./fix-upsert";
 import { get, applyTitleMeta, type Action } from "./growth-actions";
+import { add as addContent, articleBrief } from "./content";
+import { autoFixIssue, canAutoFix } from "./issue-autofix";
 import { canApplyBody } from "./action-work";
 
 export { canApplyBody };
@@ -33,48 +35,53 @@ export function checkBody(old: string, merged: string): void {
   if (/تومان|ریال/.test(text(merged)) && !/تومان|ریال/.test(text(old))) throw new Error("متن جدید قیمت اضافه کرده؛ ثبت نمی‌شود.");
 }
 
-function prompt(a: Action, body: string): string {
+function prompt(a: Action, body: string, what = "مقاله"): string {
   const d = a.draft;
   const add = { h1: d.h1, add_sections: d.add_sections ?? d.sections, update: d.update, faq: d.faq, internal_links: d.internal_links };
   return [
-    "تو ویرایشگر سئوی یک فروشگاه موبایل هستی. متن HTML فعلی مقاله و تغییرات پیشنهادی را می‌گیری و متن کامل جدید مقاله را برمی‌گردانی.",
+    `تو ویرایشگر سئوی یک فروشگاه موبایل هستی. متن HTML فعلی ${what} و تغییرات پیشنهادی را می‌گیری و متن کامل جدید ${what} را برمی‌گردانی.`,
     "قوانین سخت:",
-    "- همه متن فعلی مقاله بماند (می‌توانی جمله‌ها را کمی روان‌تر کنی ولی چیزی حذف نکن). مقاله نباید کوتاه‌تر شود.",
+    `- همه متن فعلی ${what} بماند (می‌توانی جمله‌ها را کمی روان‌تر کنی ولی چیزی حذف نکن). ${what} نباید کوتاه‌تر شود.`,
     "- هر {{IMGn}} دقیقاً یک بار و نزدیک همان جای قبلی بماند. همه لینک‌های <a> فعلی با همان href بمانند.",
-    "- بخش‌های پیشنهادی را با <h2>/<h3> و <p>/<ul><li> در جای منطقی اضافه کن؛ پرسش‌های متداول را آخر مقاله زیر <h2>پرسش‌های متداول</h2> با <h3> برای هر سؤال و <p> برای جواب بگذار.",
+    `- بخش‌های پیشنهادی را با <h2>/<h3> و <p>/<ul><li> در جای منطقی اضافه کن؛ پرسش‌های متداول را آخر ${what} زیر <h2>پرسش‌های متداول</h2> با <h3> برای هر سؤال و <p> برای جواب بگذار.`,
     "- لینک‌های داخلی پیشنهادی را فقط با همان url داده‌شده و به‌صورت <a href=\"url\">anchor</a> داخل متن مرتبط بگذار. هیچ لینک دیگری نساز.",
-    "- <h1> در متن نگذار (عنوان مقاله جداست). قیمت، موجودی، گارانتی یا آمار تازه نساز. script/style/iframe ممنوع.",
-    "- فقط HTML نهایی متن مقاله را برگردان؛ بدون توضیح و بدون ```.",
+    `- <h1> در متن نگذار (عنوان ${what} جداست). قیمت، موجودی، گارانتی یا آمار تازه نساز. script/style/iframe ممنوع.`,
+    `- فقط HTML نهایی متن ${what} را برگردان؛ بدون توضیح و بدون \`\`\`.`,
     `کلمه هدف: ${a.target || a.title}`,
     `تغییرات پیشنهادی (JSON): ${JSON.stringify(add)}`,
-    `متن فعلی مقاله:\n${body}`,
+    `متن فعلی ${what}:\n${body}`,
   ].join("\n");
 }
 
-type ArticleApi = { articleBody(url: string): Promise<{ id: string; title: string; body: string }> };
+type ArticleApi = { articleBody(url: string): Promise<{ id: string; title: string; body: string }>; product?(url: string): Promise<Record<string, unknown>> };
+
+const isProduct = (url: string) => /\/product\//.test(url);
 
 export async function prepareBody(project: ProjectRow, actionId: number): Promise<{ fix_id: number; html: string; words: [number, number] }> {
   const a = get(actionId);
   if (!a || (a as unknown as { project_id: string }).project_id !== project.id) throw new Error("کار پیدا نشد");
   if (!canApplyBody(a)) throw new Error("این کار تغییری برای متن مقاله ندارد یا صفحه‌اش مقاله نیست.");
   const cfg = adapters.config(project.id);
-  if (!cfg || !(adapters.WRITABLE[cfg.type] || []).includes("kw_refresh")) throw new Error("نوشتن متن مقاله روی این سایت پشتیبانی نمی‌شود.");
+  const product = isProduct(a.url);
+  const fixType = product ? "cro_description" : "kw_refresh";
+  if (!cfg || !(adapters.WRITABLE[cfg.type] || []).includes(fixType)) throw new Error("نوشتن این متن روی این سایت پشتیبانی نمی‌شود.");
   const api = adapters.client(project.id) as unknown as ArticleApi;
-  if (typeof api.articleBody !== "function") throw new Error("نوشتن متن مقاله روی این سایت پشتیبانی نمی‌شود.");
-  const art = await api.articleBody(a.url);
-  if (!art.body) throw new Error("متن فعلی مقاله از سایت خوانده نشد.");
+  const art = product
+    ? { body: String(((typeof api.product === "function" ? await api.product(a.url) : {}) as Record<string, unknown>).description || "") }
+    : typeof api.articleBody === "function" ? await api.articleBody(a.url) : { body: "" };
+  if (!art.body) throw new Error(product ? "توضیحات فعلی محصول از سایت خوانده نشد." : "متن فعلی مقاله از سایت خوانده نشد.");
   const imgs = art.body.match(IMG) || [];
   let n = 0;
   const masked = art.body.replace(IMG, () => `{{IMG${++n}}}`);
   let out: string;
   try {
-    out = (await askAI(prompt(a, masked))).trim().replace(/^```(?:html)?\s*/i, "").replace(/\s*```$/, "");
+    out = (await askAI(prompt(a, masked, product ? "توضیحات محصول" : "مقاله"))).trim().replace(/^```(?:html)?\s*/i, "").replace(/\s*```$/, "");
   } catch (e) {
     throw new Error(e instanceof AIGatewayError ? `سرویس هوش مصنوعی در دسترس نیست: ${e.message}` : "متن جدید ساخته نشد؛ دوباره امتحان کنید.");
   }
   checkBody(art.body, out);
   const html = out.replace(/\{\{IMG(\d+)\}\}/g, (_m, i) => imgs[Number(i) - 1]);
-  const fixId = upsertFix(project.id, a.url, "kw_refresh", art.body, html, `اقدام رشد #${actionId}: بخش‌ها، پرسش‌های متداول و لینک‌های داخلی`, "pending", sha(art.body));
+  const fixId = upsertFix(project.id, a.url, fixType, art.body, html, `اقدام رشد #${actionId}: بخش‌ها، پرسش‌های متداول و لینک‌های داخلی`, "pending", sha(art.body));
   return { fix_id: fixId, html, words: [words(art.body), words(html)] };
 }
 
@@ -82,7 +89,7 @@ export async function applyBody(project: ProjectRow, user: string, actionId: num
   const a = get(actionId);
   if (!a || (a as unknown as { project_id: string }).project_id !== project.id) throw new Error("کار پیدا نشد");
   const f = one<{ project_id: string; url: string; type: string; status: string }>("SELECT project_id,url,type,status FROM fixes WHERE id=?", fixId);
-  if (!f || f.project_id !== project.id || f.type !== "kw_refresh" || f.url !== a.url) throw new Error("پیش‌نمایش پیدا نشد؛ دوباره «به‌روزرسانی خودکار سایت» را بزنید.");
+  if (!f || f.project_id !== project.id || !["kw_refresh", "cro_description"].includes(f.type) || f.url !== a.url) throw new Error("پیش‌نمایش پیدا نشد؛ دوباره «به‌روزرسانی خودکار سایت» را بزنید.");
   run("UPDATE fixes SET status='approved', apply_error='', updated=? WHERE id=?", now(), fixId);
   await adapters.applyFixes(project, [fixId], user);
   const st = one<{ status: string; apply_error: string }>("SELECT status, apply_error FROM fixes WHERE id=?", fixId)!;
@@ -107,8 +114,26 @@ export async function autoUpdate(project: ProjectRow, user: string, actionId: nu
     try {
       const pre = await prepareBody(project, actionId);
       await applyBody(project, user, actionId, pre.fix_id);
-      done.push("متن مقاله");
-    } catch (e) { failed.push(`متن مقاله: ${(e as Error).message}`); }
+      done.push(isProduct(a.url) ? "توضیحات محصول" : "متن مقاله");
+    } catch (e) { failed.push(`${isProduct(a.url) ? "توضیحات محصول" : "متن مقاله"}: ${(e as Error).message}`); }
+  }
+  if (a.kind === "landing" && !a.url && typeof d.content_id !== "number") {
+    const topic = String(d.h1 || a.target || a.title).slice(0, 200);
+    const notes = `این صفحه پاسخ کامل جستجوی «${a.target || topic}» است. ساختار پیشنهادی (از همین استفاده کن): ${JSON.stringify({ title: d.title, meta: d.meta, slug: d.slug, intro: d.intro, sections: d.sections, faq: d.faq, internal_links: d.internal_links, products: d.products }).slice(0, 3500)}`;
+    const cid = Number(addContent(project.id, "article", topic, articleBrief(project, topic, a.target, notes)));
+    run("UPDATE growth_actions SET draft=json_set(draft,'$.content_id',?), updated=? WHERE id=?", cid, now(), actionId);
+    done.push("صفحه جدید در صف نوشتن (به‌صورت مقاله پیش‌نویس روی سایت می‌رود)");
+  }
+  if (a.kind === "fix_issues") {
+    const open = q<{ id: number; code: string; url: string }>("SELECT id, code, url FROM issues WHERE project_id=? AND status='open' ORDER BY severity='critical' DESC, id LIMIT 300", project.id)
+      .filter((i) => canAutoFix(i.code, i.url || "")).slice(0, 25);
+    let ok = 0, bad = 0;
+    for (const i of open) {
+      try { const r = await autoFixIssue(project, user, i.id); if (r.ok) ok++; else bad++; } catch { bad++; }
+    }
+    if (open.length) run("UPDATE growth_actions SET draft=json_set(draft,'$.issues_fixed_at',?), updated=? WHERE id=?", now(), now(), actionId);
+    if (ok) done.push(`${ok} مشکل فنی`);
+    if (bad) failed.push(`${bad} مشکل فنی خودکار رفع نشد (جزئیات در تب «سلامت فنی»)`);
   }
   if (!done.length && !failed.length) throw new Error("کار خودکاری برای این مورد نمانده؛ بقیه کار با نیروی متخصص است.");
   return { action: get(actionId)!, done, failed };

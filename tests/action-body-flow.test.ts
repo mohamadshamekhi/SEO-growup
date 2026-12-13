@@ -12,6 +12,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hub-body-"));
 const OLD = '<p>محافظ لنز برای آیفون ۱۷ مهم است و از دوربین محافظت می‌کند.</p><img src="/a.jpg" alt="لنز"><p>به <a href="https://stevemobile.com/product/x">محصول</a> سر بزنید.</p>';
 let body = OLD;
 let aiOut = "";
+let pdesc = "<p>محافظ لنز فلزی مناسب آیفون ۱۷ پرو با پوشش کامل.</p>";
 const patches: Record<string, unknown>[] = [];
 const server = http.createServer((req, res) => {
   let raw = "";
@@ -22,6 +23,9 @@ const server = http.createServer((req, res) => {
     if (req.url?.startsWith("/article/storefront/get-by-slug/")) return res.end(JSON.stringify({ data: { article: { id: "A1", title: "لنز", meta_description: "" } } }));
     if (req.url === "/article/A1" && req.method === "GET") return res.end(JSON.stringify({ data: { article: { id: "A1", title: "لنز", body } } }));
     if (req.url === "/article/A1" && req.method === "PATCH") { const b = JSON.parse(raw); patches.push(b); if (b.body) body = b.body; return res.end(JSON.stringify({ data: {} })); }
+    if (req.url?.startsWith("/product/storefront/get-by-slug/")) return res.end(JSON.stringify({ data: { product: { _id: "P1", description: pdesc } } }));
+    if (req.url === "/product/P1" && req.method === "GET") return res.end(JSON.stringify({ data: { product: { _id: "P1", description: pdesc, is_second_hand: false } } }));
+    if (req.url === "/product/P1" && req.method === "PATCH") { const b = JSON.parse(raw); patches.push(b); if (b.description) pdesc = b.description; return res.end(JSON.stringify({ data: {} })); }
     res.statusCode = 404; res.end("{}");
   });
 });
@@ -104,4 +108,29 @@ test("one click «به‌روزرسانی خودکار سایت»: title/meta an
   assert.ok(sent.some((p) => /پرسش‌های متداول/.test(String(p.body || ""))));
   assert.equal(r.action.work.owner, "done");
   await assert.rejects(m.body.autoUpdate(m.projects.project("p1")!, "admin", id), /کار خودکاری/);
+});
+
+test("product page: one click merges FAQ into the product description", async () => {
+  const now = Date.now() / 1000;
+  const id = Number(m.db.run(
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,created_by,created,updated) VALUES ('p1','k3','seo','optimize','محصول','محافظ لنز','https://stevemobile.com/product/lens',50,'low','doing',?,'null','admin',?,?)",
+    JSON.stringify({ faq: [{ q: "نصبش آسان است؟", a: "بله" }] }), now, now,
+  ).lastInsertRowid);
+  aiOut = "<p>محافظ لنز فلزی مناسب آیفون ۱۷ پرو با پوشش کامل.</p><h2>پرسش‌های متداول</h2><h3>نصبش آسان است؟</h3><p>بله</p>";
+  const r = await m.body.autoUpdate(m.projects.project("p1")!, "admin", id);
+  assert.deepEqual(r.done, ["توضیحات محصول"]);
+  assert.match(pdesc, /نصبش آسان است/);
+});
+
+test("landing without a page: one click queues it as a draft article", async () => {
+  const now = Date.now() / 1000;
+  const id = Number(m.db.run(
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,created_by,created,updated) VALUES ('p1','k4','seo','landing','صفحه','گلس آیفون ۱۷','',50,'mid','doing',?,'null','admin',?,?)",
+    JSON.stringify({ title: "t", meta: "m", h1: "گلس آیفون ۱۷", sections: [{ h2: "انواع" }] }), now, now,
+  ).lastInsertRowid);
+  const r = await m.body.autoUpdate(m.projects.project("p1")!, "admin", id);
+  assert.equal(r.done.length, 1);
+  const cid = r.action.draft.content_id as number;
+  assert.equal(m.db.one<{ status: string; kind: string }>("SELECT status, kind FROM content WHERE id=?", cid)?.status, "queued");
+  assert.equal(r.action.work.steps[0].state, "running");
 });

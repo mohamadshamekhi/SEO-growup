@@ -277,7 +277,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                       </>
                     )}
                     {a.status === "doing" && a.kind === "social" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "telegram")}>{busy === `${a.id}:telegram` ? "..." : "ارسال به تلگرام تیم"}</button>}
-                    {a.status === "doing" && !["article", "campaign", "plan_week", "fix_issues", "review_content"].includes(a.kind) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "redraft")}>{busy === `${a.id}:redraft` ? "..." : "پیش‌نویس تازه"}</button>}
+                    {a.status === "doing" && !["article", "campaign", "plan_week", "fix_issues", "review_content"].includes(a.kind) && !(a.kind === "landing" && typeof a.draft.content_id === "number") && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "redraft")}>{busy === `${a.id}:redraft` ? "..." : "پیش‌نویس تازه"}</button>}
                     {a.status === "doing" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "published")}>منتشر شد</button>}
                     {a.status === "published" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "doing")}>برگرداندن</button>}
                     {typeof a.draft.content_id === "number" && <Link className="btn sm" href={`/p/${projectId}/content`}>تب محتوا</Link>}

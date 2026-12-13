@@ -43,7 +43,7 @@ before(async () => {
   run("INSERT INTO members(user_id,project_id,role) VALUES (1,'p1','editor'),(2,'p1','editor')");
   taskId = Number(run("INSERT INTO tasks(project_id,title,ref,assignee_id,due,status,created_by,created,updated) VALUES ('p1','بهینه‌سازی','',NULL,'','todo','admin',?,?)", now, now).lastInsertRowid);
   aid = Number(run(
-    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,task_id,created_by,created,updated) VALUES ('p1','k','seo','optimize','«لنز آیفون ۱۷» به ۳ تای اول','لنز آیفون ۱۷','https://stevemobile.com/product/x',50,'low','doing',?,?,?,'admin',?,?)",
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,task_id,created_by,created,updated) VALUES ('p1','k','seo','optimize','«لنز آیفون ۱۷» به ۳ تای اول','لنز آیفون ۱۷','https://stevemobile.com/category/x',50,'low','doing',?,?,?,'admin',?,?)",
     JSON.stringify({ title: "t", meta: "m", faq: [{}, {}] }), JSON.stringify({ position: 9.6, impressions: 1, clicks: 0, snap: null }), taskId, now, now,
   ).lastInsertRowid);
 });
