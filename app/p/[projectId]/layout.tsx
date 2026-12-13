@@ -5,30 +5,42 @@ import { role } from "@/lib/auth";
 import { project } from "@/lib/projects";
 import Icon from "@/components/Icon";
 import ProjectNavItem from "@/components/ProjectNav";
+import NavGroup from "@/components/NavGroup";
 
 // Replaces server.py's access() check for everything under /api/projects/:id/* — here it
 // gates everything under /p/:projectId/* in one place instead of per-route, since the whole
 // subtree needs the same "any role, else 404" rule (not 403 — hides the project's existence).
-const NAV: [string, string, string][] = [
+const TOP: [string, string, string][] = [
   ["today", "امروز چه کنم", "play"],
   ["dash", "داشبورد", "grid"],
-  ["activity", "فعالیت و کارها", "play"],
-  ["issues", "سلامت فنی", "alert"],
-  ["fixes", "اصلاحات متنی", "check"],
-  ["pages", "صفحات", "file"],
-  ["uptime", "آپتایم", "activity"],
-  ["watches", "پایش رقبا", "search"],
-  ["reports", "گزارش هفتگی", "file"],
-  ["gsc", "سرچ کنسول", "search"],
-  ["catalog", "محصولات", "file"],
-  ["funnel", "فروش", "dollar"],
-  ["opps", "فرصت‌ها", "bulb"],
-  ["campaigns", "کمپین‌ها", "send"],
-  ["content", "محتوا", "trend"],
-  ["kwgap", "کلمات", "search"],
-  ["offsite", "بیرون سایت", "link"],
-  ["tasks", "کارها", "check"],
-  ["schedule", "زمان‌بندی", "clock"],
+];
+// Grouped, collapsible sections (components/NavGroup.tsx); the group holding the current page opens itself.
+const GROUPS: { id: string; label: string; items: [string, string, string][] }[] = [
+  { id: "seo", label: "سئو و فنی", items: [
+    ["issues", "سلامت فنی", "alert"],
+    ["fixes", "اصلاحات متنی", "check"],
+    ["pages", "صفحات", "file"],
+    ["gsc", "سرچ کنسول", "search"],
+    ["kwgap", "کلمات", "search"],
+    ["uptime", "آپتایم", "activity"],
+  ] },
+  { id: "growth", label: "محتوا و بازاریابی", items: [
+    ["content", "محتوا", "trend"],
+    ["campaigns", "کمپین‌ها", "send"],
+    ["offsite", "بیرون سایت", "link"],
+    ["opps", "فرصت‌ها", "bulb"],
+  ] },
+  { id: "sales", label: "فروش و رقبا", items: [
+    ["catalog", "محصولات", "file"],
+    ["funnel", "فروش", "dollar"],
+    ["watches", "پایش رقبا", "search"],
+  ] },
+  { id: "work", label: "کارها و گزارش‌ها", items: [
+    ["tasks", "کارها", "check"],
+    ["activity", "فعالیت و کارها", "play"],
+    ["reports", "گزارش هفتگی", "file"],
+    ["schedule", "زمان‌بندی", "clock"],
+  ] },
 ];
 const ADMIN_NAV: [string, string, string][] = [
   ["connections", "اتصال‌ها", "link"],
@@ -56,17 +68,17 @@ export default async function ProjectLayout({ children, params }: { children: Re
           <Icon name="grid" /><span className="grow">همه پروژه‌ها</span>
         </Link>
         <div className="side-label"><span>{p.name}</span></div>
-        {NAV.map(([key, label, ic]) => (
+        {TOP.map(([key, label, ic]) => (
           <ProjectNavItem key={key} href={`/p/${projectId}/${key}`} icon={ic} label={label} />
         ))}
+        {GROUPS.map((g) => (
+          <NavGroup key={g.id} id={g.id} label={g.label} items={g.items.map(([key, label, icon]) => ({ href: `/p/${projectId}/${key}`, label, icon }))} />
+        ))}
         {isAdmin && (
-          <>
-            <div className="side-label"><span>مدیریت</span></div>
-            {ADMIN_NAV.map(([key, label, ic]) => (
-              <ProjectNavItem key={key} href={`/p/${projectId}/${key}`} icon={ic} label={label} />
-            ))}
-            <ProjectNavItem href="/settings" icon="gear" label="تنظیمات کلی پنل" />
-          </>
+          <NavGroup id="admin" label="مدیریت" items={[
+            ...ADMIN_NAV.map(([key, label, icon]) => ({ href: `/p/${projectId}/${key}`, label, icon })),
+            { href: "/settings", label: "تنظیمات کلی پنل", icon: "gear" },
+          ]} />
         )}
       </aside>
       <div className="content">

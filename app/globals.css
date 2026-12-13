@@ -781,3 +781,15 @@ article.todo-card { grid-template-columns: 1fr auto; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
 .kw-detail p { margin: 0 0 4px; }
 .bulkbar { align-items: center; background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 8px; }
+
+/* collapsible sidebar groups (components/NavGroup.tsx) */
+.nav-group { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.nav-group-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; cursor: pointer; text-align: start; color: var(--muted); font-size: 12px; font-weight: 600; padding: 12px 9px 6px; min-height: 34px; border-radius: var(--radius-sm); transition: color .15s, background .15s; }
+.nav-group-head:hover { color: var(--fg); background: var(--surface-2); }
+.nav-group-head:focus-visible { outline: 2px solid var(--primary-line); outline-offset: 1px; }
+.nav-group-head .grow { flex: 1; }
+.nav-group-chev { flex: none; transition: transform .2s ease; }
+.nav-group[data-open] .nav-group-chev { transform: rotate(180deg); }
+.nav-group-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
+.nav-group-body[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .nav-group-chev { transition: none; } }
