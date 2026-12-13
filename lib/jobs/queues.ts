@@ -36,6 +36,10 @@ import { processQueue } from "../publisher";
 import { runIndex, runWatches, runReport } from "../extras";
 import { syncArticles, refreshIdeas, autoQueue } from "../planner";
 import { runReminders } from "../reminders";
+import { runStories } from "../stories";
+import { runChecks as offsiteChecks } from "../offsite/channels";
+import { runReadiness } from "../offsite/ai-search";
+import { recheckAll } from "../offsite/outreach";
 
 export type Job = { project: string; kind: string; auto?: boolean; ids?: number[]; user?: string; [k: string]: unknown };
 
@@ -280,6 +284,28 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
     try {
       const r = runReport(p);
       return { status: "ok", summary: r };
+    } catch (e) {
+      return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
+    }
+  }
+  if (job.kind === "stories") {
+    const p = project(job.project);
+    if (!p) return { status: "error", error: "پروژه پیدا نشد" };
+    try {
+      return { status: "ok", summary: await runStories(p) };
+    } catch (e) {
+      return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
+    }
+  }
+  if (job.kind === "offsite") {
+    const p = project(job.project);
+    if (!p) return { status: "error", error: "پروژه پیدا نشد" };
+    try {
+      const c = await offsiteChecks(p);
+      const r = await runReadiness(p);
+      const l = await recheckAll(p);
+      const ok = Object.entries(c).filter(([k, v]) => k !== "at" && typeof v === "object" && v.ok).length;
+      return { status: "ok", summary: { checks_ok: ok, ai_blocked: r.robots.blocked.length, llms: r.llms.ok, links_checked: l.checked, links_live: l.live } };
     } catch (e) {
       return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
     }

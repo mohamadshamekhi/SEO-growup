@@ -66,7 +66,7 @@ function gscPages(pid: string): Record<string, { clicks: number; impressions: nu
   return out;
 }
 
-type Row = {
+export type Row = {
   url: string; name: string; available: number | null; words: number; margin: string;
   views: number | null; carts: number | null; units: number; clicks: number; impressions: number; position: number | null;
   sources: { channel: string; source: string; sessions: number }[]; stage: string | null; score: number; stage_label: string; advice: string;

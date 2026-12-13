@@ -274,3 +274,18 @@ CREATE TABLE IF NOT EXISTS growth_actions (
 );
 CREATE INDEX IF NOT EXISTS growth_actions_p ON growth_actions(project_id, status);
 CREATE INDEX IF NOT EXISTS growth_actions_k ON growth_actions(project_id, skey);
+
+-- Off-site publishing (lib/offsite/outreach.ts): unique articles/answers written for other
+-- platforms, assigned to a team member, then the published page is checked for a real link.
+CREATE TABLE IF NOT EXISTS outreach (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, platform TEXT, topic TEXT, target_url TEXT,
+  title TEXT DEFAULT '', body TEXT DEFAULT '', assignee_id INTEGER, task_id INTEGER,
+  status TEXT DEFAULT 'draft', published_url TEXT DEFAULT '', link_ok INTEGER, nofollow INTEGER,
+  checked REAL, error TEXT DEFAULT '', created REAL, updated REAL
+);
+
+-- AI-search visibility (lib/offsite/ai-search.ts): what the team saw when asking AI assistants buyer questions.
+CREATE TABLE IF NOT EXISTS ai_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, prompt TEXT, engine TEXT,
+  mentioned INTEGER, competitors TEXT DEFAULT '', user_name TEXT DEFAULT '', ts REAL
+);

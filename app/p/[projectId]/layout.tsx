@@ -26,6 +26,7 @@ const NAV: [string, string, string][] = [
   ["campaigns", "کمپین‌ها", "send"],
   ["content", "محتوا", "trend"],
   ["kwgap", "کلمات", "search"],
+  ["offsite", "بیرون سایت", "link"],
   ["tasks", "کارها", "check"],
   ["schedule", "زمان‌بندی", "clock"],
 ];
