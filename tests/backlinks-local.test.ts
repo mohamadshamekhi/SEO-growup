@@ -65,7 +65,7 @@ test("local SEO: reads MobilePhoneStore schema; missing hours and map links are 
 
 test("off-site item → task with brief → assigned from its page (viewer-member gets the Telegram notice)", async () => {
   const flow = await import("../lib/task-flow");
-  const id = flow.createTask("p1", "مدیر", "سئوی محلی: ساعت کاری", { problem: "ساعت کاری در سایت نیست", steps: ["افزودن openingHoursSpecification"], acceptance: ["سبز شدن بررسی"] });
+  const id = flow.createTask("p1", "مدیر", "سئوی محلی: ساعت کاری", { problem: "ساعت کاری در سایت نیست", steps: [{ text: "افزودن openingHoursSpecification", done: false }], acceptance: ["سبز شدن بررسی"] });
   const t = await flow.assignExisting(projects.project("p1")!, id, 1, "مدیر", { due: "1405/10/01", priority: "low" }, "https://hub.x");
   assert.deepEqual([t.assignee_id, t.due, t.priority], [1, "1405/10/01", "low"]);
   assert.ok(sent.at(-1)!.text.startsWith("@ms_Fallah01 یک کار به شما اساین شد"));

@@ -147,7 +147,7 @@ export class Steve implements SiteAdapter {
   }
 
   /** Full article (the storefront lookup omits the body). */
-  /** 301 from an old path to a new one. Contract asked of steve/api: POST /redirect/create {from_path, to_path, status_code}. */
+  /** 301 from an old path to a new one: steve/api POST /redirect/create {from_path, to_path, status_code}; the storefront middleware serves it. */
   async createRedirect(from: string, to: string): Promise<void> {
     const path = (u: string) => { try { return decodeURIComponent(new URL(u, this.base).pathname); } catch { return u; } };
     const res = await fetch(this.base + "/redirect/create", {

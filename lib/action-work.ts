@@ -79,7 +79,7 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   if (sec) h(`اضافه یا بازنویسی ${faNum(sec)} بخش از متن صفحه طبق «ساختار تیترها»`);
   if (len(d.faq)) h(`اضافه کردن ${faNum(len(d.faq))} پرسش متداول به صفحه`);
   if (len(d.internal_links)) h(`گذاشتن ${faNum(len(d.internal_links))} لینک داخلی`);
-  if (len(d.redirects)) S.push({ who: "system", key: "redirects", text: `ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱ (با دکمه «به‌روزرسانی خودکار سایت»؛ نیاز به API ریدایرکت در سایت)`, state: d.redirects_applied_at ? "done" : "click" });
+  if (len(d.redirects)) S.push({ who: "system", key: "redirects", text: `ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱ (با دکمه «به‌روزرسانی خودکار سایت»)`, state: d.redirects_applied_at ? "done" : "click" });
   if (len(d.steps)) h(`انجام ${faNum(len(d.steps))} قدم یکی‌سازی صفحه‌ها`);
   if (len(d.checklist)) h(`بررسی چک‌لیست (${faNum(len(d.checklist))} مورد)`);
   if (kind === "social") {
