@@ -199,6 +199,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                   <h3>{a.title}</h3>
                   {(a.draft.assignee as Assignee | undefined)?.name && <p className="small">مسئول: <strong>{(a.draft.assignee as Assignee).name}</strong> <span className="muted">(اساین توسط {(a.draft.assignee as Assignee).by})</span></p>}
                   {a.url && <p className="ltr mono small seo-url" style={{ maxWidth: "100%" }}>{decodeURIComponent(a.url)}</p>}
+                  {a.status === "doing" && a.work?.problem && <p className="work-problem"><strong>مشکل چیست: </strong>{a.work.problem}</p>}
                   {a.status === "doing" && a.work?.steps.length > 0 && (
                     <div className="work-split">
                       <div className="row" style={{ gap: 6, alignItems: "center" }}>

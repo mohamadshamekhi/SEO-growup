@@ -43,8 +43,8 @@ before(async () => {
   run("INSERT INTO members(user_id,project_id,role) VALUES (1,'p1','editor'),(2,'p1','editor')");
   taskId = Number(run("INSERT INTO tasks(project_id,title,ref,assignee_id,due,status,created_by,created,updated) VALUES ('p1','بهینه‌سازی','',NULL,'','todo','admin',?,?)", now, now).lastInsertRowid);
   aid = Number(run(
-    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,task_id,created_by,created,updated) VALUES ('p1','k','seo','optimize','«لنز آیفون ۱۷» به ۳ تای اول','','https://stevemobile.com/blog/x',50,'low','doing','{}','null',?,'admin',?,?)",
-    taskId, now, now,
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,task_id,created_by,created,updated) VALUES ('p1','k','seo','optimize','«لنز آیفون ۱۷» به ۳ تای اول','لنز آیفون ۱۷','https://stevemobile.com/blog/x',50,'low','doing',?,?,?,'admin',?,?)",
+    JSON.stringify({ title: "t", meta: "m", faq: [{}, {}] }), JSON.stringify({ position: 9.6, impressions: 1, clicks: 0, snap: null }), taskId, now, now,
   ).lastInsertRowid);
 });
 
@@ -74,6 +74,10 @@ test("assign: group gets mention + card link, task and card show the assignee", 
   assert.equal(msg.parse_mode, "HTML");
   assert.ok(msg.text.startsWith("@ms_Fallah01 یک کار به شما اساین شد"));
   assert.match(msg.text, /«لنز آیفون ۱۷» به ۳ تای اول/);
+  assert.match(msg.text, /مشکل: .*نتیجه شماره ۱۰.*۱ بار/);
+  assert.match(msg.text, /کاری که شما باید انجام دهید: اضافه کردن ۲ پرسش متداول/);
+  assert.doesNotMatch(msg.text, /کاری که شما باید انجام دهید:.*عنوان سئو/);
+  assert.ok(msg.text.split("\n").length <= 8);
   assert.ok(msg.text.includes(`https://hub.x/p/p1/today?a=${aid}`));
   assert.equal(m.db.one<{ assignee_id: number }>("SELECT assignee_id FROM tasks WHERE id=?", taskId)!.assignee_id, 1);
   assert.equal((m.ga.get(aid)!.draft.assignee as { name: string }).name, "فلاح");

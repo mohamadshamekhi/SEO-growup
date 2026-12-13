@@ -3,7 +3,7 @@
 // The group message is the point of this: if Telegram refuses it, nothing is assigned.
 import { one, q, run, now } from "./db";
 import { role, type User } from "./auth";
-import { get } from "./growth-actions";
+import { get, type Action } from "./growth-actions";
 import { tgConfig, tgSendHtml } from "./publisher";
 import type { ProjectRow } from "./projects";
 
@@ -24,14 +24,16 @@ export function mentionHtml(name: string, telegram: string): string {
   return esc(name);
 }
 
-export function assignMessage(p: ProjectRow, title: string, who: { name: string; telegram_chat: string }, by: string, link: string): string {
+export function assignMessage(p: ProjectRow, a: Pick<Action, "title" | "work">, who: { name: string; telegram_chat: string }, by: string, link: string): string {
+  const todo = a.work.steps.filter((x) => x.who === "human" && x.state !== "done").map((x) => x.text);
   return [
-    `${mentionHtml(who.name, who.telegram_chat)} یک کار به شما اساین شد`,
-    `کار: ${esc(title)}`,
-    `پروژه: ${esc(p.name)}`,
+    `${mentionHtml(who.name, who.telegram_chat)} یک کار به شما اساین شد (${esc(p.name)})`,
+    `کار: ${esc(a.title)}`,
+    a.work.problem ? `مشکل: ${esc(a.work.problem)}` : "",
+    todo.length ? `کاری که شما باید انجام دهید: ${esc(todo.join("، "))}` : "",
     `از طرف: ${esc(by)}`,
-    `لینک کار: ${esc(link)}`,
-  ].join("\n");
+    `جزئیات و متن آماده: ${esc(link)}`,
+  ].filter(Boolean).join("\n");
 }
 
 export async function assignAction(p: ProjectRow, actionId: number, userId: number, by: string, baseUrl: string): Promise<Assignee> {
@@ -41,7 +43,7 @@ export async function assignAction(p: ProjectRow, actionId: number, userId: numb
   if (!u || !role(u, p.id)) throw new Error("این کاربر عضو پروژه نیست");
   if (!tgConfig(p.id)) throw new Error("تلگرام این پروژه تنظیم نشده (تب اتصال‌ها)");
   const link = `${baseUrl.replace(/\/+$/, "")}/p/${encodeURIComponent(p.id)}/today?a=${actionId}`;
-  await tgSendHtml(p.id, assignMessage(p, a.title, u, by, link));
+  await tgSendHtml(p.id, assignMessage(p, a, u, by, link));
   const as: Assignee = { id: u.id, name: u.name, by, at: now() };
   run("UPDATE growth_actions SET draft=json_set(draft,'$.assignee',json(?)), updated=? WHERE id=?", JSON.stringify(as), now(), actionId);
   if (a.task_id) run("UPDATE tasks SET assignee_id=?, updated=? WHERE id=?", u.id, now(), a.task_id);

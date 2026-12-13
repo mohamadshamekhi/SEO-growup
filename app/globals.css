@@ -803,3 +803,4 @@ article.todo-card { grid-template-columns: 1fr auto; }
 .work-split ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .work-split li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .work-split .work-done { text-decoration: line-through; }
+.work-problem { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); line-height: 1.9; }

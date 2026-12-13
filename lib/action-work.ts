@@ -8,7 +8,41 @@ import type { Action, Kind } from "./growth-actions";
 
 export type WorkState = "running" | "click" | "todo" | "done";
 export type WorkStep = { who: "system" | "human"; text: string; state: WorkState };
-export type Work = { owner: "system" | "click" | "human" | "done"; steps: WorkStep[] };
+export type Work = { owner: "system" | "click" | "human" | "done"; steps: WorkStep[]; problem: string };
+
+type ProblemInput = Pick<Action, "kind" | "target" | "url" | "baseline">;
+
+/** One plain sentence a non-SEO person understands: what is wrong, from the real numbers only. */
+export function problemOf(a: ProblemInput): string {
+  const t = a.target ? `«${a.target}»` : "";
+  const pos = a.baseline?.position;
+  const seen = a.baseline?.impressions || 0;
+  const where = pos != null ? `در گوگل نتیجه شماره ${faNum(Math.round(pos))} است` : "در گوگل جای خوبی ندارد";
+  const views = seen ? ` و در این مدت فقط ${faNum(seen)} بار به کسی نشان داده شده` : "";
+  switch (a.kind) {
+    case "optimize":
+      return `وقتی کسی ${t || "این موضوع"} را جستجو می‌کند، این صفحه ${where}${views}؛ یعنی تقریباً کسی آن را نمی‌بیند. متن صفحه باید کامل‌تر و دقیق‌تر درباره ${t || "همین موضوع"} شود تا گوگل آن را بالاتر (۳ نتیجه اول) نشان دهد.`;
+    case "refresh":
+      return `این صفحه در گوگل پایین آمده (الان ${pos != null ? `نتیجه شماره ${faNum(Math.round(pos))}` : "جای خوبی ندارد"}) و بازدیدش کم شده؛ مطالبش قدیمی یا ناقص است و باید به‌روز شود.`;
+    case "landing":
+      return `مردم ${t || "این موضوع"} را در گوگل جستجو می‌کنند ولی سایت صفحه‌ای برایش ندارد؛ باید یک صفحه مخصوص آن ساخته شود.`;
+    case "merge":
+      return `چند صفحه از سایت برای ${t || "یک جستجو"} با هم رقابت می‌کنند و گوگل نمی‌داند کدام را نشان دهد؛ باید یکی شوند تا یک صفحه قوی بماند.`;
+    case "article":
+      return `مردم ${t || "این سؤال"} را جستجو می‌کنند و سایت مقاله‌ای برایش ندارد؛ مقاله نوشته می‌شود و باید بازبینی و منتشر شود.`;
+    case "social":
+      return `مردم به ${t || "این محصول"} علاقه نشان می‌دهند؛ یک پست/ریل درباره‌اش در اینستاگرام لازم است.`;
+    case "campaign":
+      return "یک مناسبت نزدیک است و کمپین آن آماده شده؛ باید بررسی، تأیید و اجرا شود.";
+    case "fix_issues":
+      return "چند مشکل فنی در سایت هست که نمی‌گذارد گوگل صفحه‌ها را درست ببیند؛ باید برنامه‌نویس رفعشان کند.";
+    case "review_content":
+      return "محتوایی نوشته شده و منتظر بازبینی و انتشار است.";
+    case "plan_week":
+      return "این هفته برای اینستاگرام پستی برنامه‌ریزی نشده؛ محتوای هفته باید آماده و منتشر شود.";
+  }
+  return "";
+}
 
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 
@@ -39,7 +73,7 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   return S;
 }
 
-export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status">): Work {
+export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status"> & Partial<Pick<Action, "target" | "baseline">>): Work {
   const d = a.draft;
   let steps: WorkStep[];
   if (a.kind === "article" && typeof d.content_id === "number") {
@@ -78,5 +112,5 @@ export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status">): Wo
   const owner: Work["owner"] = open.some((s) => s.state === "running") ? "system"
     : open.some((s) => s.state === "click") ? "click"
     : open.length ? "human" : "done";
-  return { owner, steps };
+  return { owner, steps, problem: problemOf({ kind: a.kind, url: a.url, target: a.target || "", baseline: a.baseline ?? null }) };
 }
