@@ -44,6 +44,13 @@ export function problemOf(a: ProblemInput): string {
   return "";
 }
 
+/** SEO action on an article whose draft has body changes the system can merge in («اعمال در مقاله»). */
+export function canApplyBody(a: Pick<Action, "kind" | "url" | "draft">): boolean {
+  const d = a.draft;
+  const has = [d.add_sections, d.sections, d.update, d.faq, d.internal_links].some((v) => Array.isArray(v) && v.length);
+  return ["optimize", "refresh"].includes(a.kind) && /\/blog\//.test(a.url || "") && has;
+}
+
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 
 function contentStatuses(ids: number[]): string[] {
@@ -58,8 +65,14 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
     if (url) S.push({ who: "system", text: "ثبت عنوان سئو و توضیح متا روی سایت (با دکمه «ثبت عنوان و توضیح روی سایت»)", state: d.applied_at ? "done" : "click" });
     else h("ساخت صفحه جدید در سایت با عنوان، توضیح و آدرس پیش‌نویس");
   }
-  if (d.h1) h("تغییر تیتر اصلی (H1) صفحه");
   const sec = len(d.add_sections) + len(d.sections) + len(d.update);
+  if (canApplyBody({ kind, url, draft: d })) {
+    const parts = [sec ? `${faNum(sec)} بخش` : "", len(d.faq) ? `${faNum(len(d.faq))} پرسش متداول` : "", len(d.internal_links) ? `${faNum(len(d.internal_links))} لینک داخلی` : ""].filter(Boolean).join("، ");
+    S.push({ who: "system", text: `اضافه کردن ${parts} به متن مقاله (با دکمه «اعمال در مقاله»)`, state: d.body_applied_at ? "done" : "click" });
+    if (len(d.checklist)) h(`بررسی نهایی صفحه طبق چک‌لیست (${faNum(len(d.checklist))} مورد)`);
+    return S;
+  }
+  if (d.h1) h("تغییر تیتر اصلی (H1) صفحه");
   if (sec) h(`اضافه یا بازنویسی ${faNum(sec)} بخش از متن صفحه طبق «ساختار تیترها»`);
   if (len(d.faq)) h(`اضافه کردن ${faNum(len(d.faq))} پرسش متداول به صفحه`);
   if (len(d.internal_links)) h(`گذاشتن ${faNum(len(d.internal_links))} لینک داخلی`);

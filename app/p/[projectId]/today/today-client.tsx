@@ -40,6 +40,8 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
   const [toast, setToast] = useState<Toast>(null);
   const [open, setOpen] = useState<number | null>(openId);
   const [pick, setPick] = useState<Record<number, string>>({});
+  const [preview, setPreview] = useState<{ id: number; fix_id: number; html: string; words: [number, number] } | null>(null);
+  const previewRef = useRef<HTMLDialogElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { if (openId) document.getElementById(`a-${openId}`)?.scrollIntoView({ block: "center" }); }, [openId]);
@@ -75,6 +77,26 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
       await call({ op: "dismiss", suggestion: s });
       showToast({ text: `«${s.title}» رد شد.`, undo: async () => { await call({ op: "restore", key: s.key }); setSugs((x) => [s, ...x]); setToast(null); } });
     } catch (e) { setErr(e instanceof ApiError ? e.message : "خطا"); setSugs((x) => [s, ...x]); }
+  }
+
+  async function bodyPrepare(a: Action) {
+    setBusy(`${a.id}:body`); setErr("");
+    try {
+      const r = await call<{ fix_id: number; html: string; words: [number, number] }>({ op: "body_prepare", id: a.id });
+      setPreview({ id: a.id, ...r });
+      previewRef.current?.showModal();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "متن جدید ساخته نشد"); } finally { setBusy(null); }
+  }
+
+  async function bodyApply() {
+    if (!preview) return;
+    setBusy(`${preview.id}:body_apply`); setErr("");
+    try {
+      const n = await call<Action>({ op: "body_apply", id: preview.id, fix_id: preview.fix_id });
+      setActs((x) => x.map((y) => (y.id === preview.id ? n : y)));
+      previewRef.current?.close();
+      showToast({ text: "متن مقاله روی سایت به‌روز شد (از تاریخچه قابل برگشت است)." });
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "ثبت نشد"); previewRef.current?.close(); } finally { setBusy(null); }
   }
 
   async function assign(a: Action) {
@@ -238,6 +260,11 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                         <button type="button" className="btn sm" disabled={!!busy || !pick[a.id]} onClick={() => assign(a)}>{busy === `${a.id}:assign` ? "در حال ارسال..." : "اساین و اطلاع در تلگرام"}</button>
                       </div>
                     )}
+                    {a.status === "doing" && a.work?.steps.some((x) => x.text.includes("«اعمال در مقاله»") && x.state === "click") && (
+                      <button type="button" className="btn sm primary" disabled={!!busy} aria-busy={busy === `${a.id}:body`} onClick={() => bodyPrepare(a)}>
+                        {busy === `${a.id}:body` ? "در حال آماده‌کردن متن جدید..." : "اعمال در مقاله"}
+                      </button>
+                    )}
                     {a.status === "doing" && hasTitleMeta && <button type="button" className="btn sm primary" disabled={!!busy} onClick={() => act(a, "apply")}>{busy === `${a.id}:apply` ? "در حال ثبت..." : "ثبت عنوان و توضیح روی سایت"}</button>}
                     {a.status === "doing" && a.kind === "social" && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "telegram")}>{busy === `${a.id}:telegram` ? "..." : "ارسال به تلگرام تیم"}</button>}
                     {a.status === "doing" && !["article", "campaign", "plan_week", "fix_issues", "review_content"].includes(a.kind) && <button type="button" className="btn sm" disabled={!!busy} onClick={() => act(a, "redraft")}>{busy === `${a.id}:redraft` ? "..." : "پیش‌نویس تازه"}</button>}
@@ -252,6 +279,26 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
           })}
         </div>
       )}
+
+      <dialog ref={previewRef} className="modal wide" aria-labelledby="body-preview-title" onClose={() => setPreview(null)}>
+        {preview && (
+          <div>
+            <h2 id="body-preview-title">پیش‌نمایش متن جدید مقاله</h2>
+            <p className="muted small">
+              {faNum(preview.words[0])} کلمه → {faNum(preview.words[1])} کلمه. همه متن، عکس‌ها و لینک‌های فعلی مقاله حفظ شده‌اند.
+              تا «ثبت در سایت» را نزنید چیزی روی سایت تغییر نمی‌کند؛ بعد از ثبت هم از تاریخچه قابل برگشت است.
+            </p>
+            <iframe title="پیش‌نمایش متن مقاله" sandbox="" className="body-preview"
+              srcDoc={`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>body{font-family:Vazirmatn,Tahoma,sans-serif;line-height:2;padding:12px;color:#111;background:#fff}img{max-width:100%;height:auto}</style></head><body>${preview.html}</body></html>`} />
+            <div className="row" style={{ gap: 8, marginTop: 10, justifyContent: "flex-end" }}>
+              <button type="button" className="btn" onClick={() => previewRef.current?.close()}>انصراف</button>
+              <button type="button" className="btn primary" disabled={!!busy} aria-busy={busy === `${preview.id}:body_apply`} onClick={bodyApply}>
+                {busy === `${preview.id}:body_apply` ? "در حال ثبت..." : "ثبت در سایت"}
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
 
       {toast && (
         <div className="toast" role="status">
