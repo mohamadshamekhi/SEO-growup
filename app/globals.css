@@ -805,3 +805,13 @@ article.todo-card { grid-template-columns: 1fr auto; }
 .work-split .work-done { text-decoration: line-through; }
 .work-problem { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); line-height: 1.9; }
 .body-preview { width: 100%; height: min(60vh, 560px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+/* task page (professional hand-off) */
+.task-page { display: grid; gap: 12px; }
+.task-page .small-h { font-size: 15px; margin: 0 0 8px; }
+.task-steps, .task-accept, .task-comments { margin: 0; padding: 0 18px 0 0; display: grid; gap: 6px; }
+.task-steps { list-style: none; padding: 0; }
+.task-steps label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.task-steps input { margin-top: 5px; }
+.task-comments { list-style: none; padding: 0; margin-bottom: 10px; }
+.task-comments p { margin: 2px 0 0; }
+.review-box { margin-top: 14px; padding: 10px; border: 1px dashed var(--border-strong); border-radius: 8px; }

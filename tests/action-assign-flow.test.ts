@@ -67,18 +67,23 @@ test("telegram refuses: nothing assigned", async () => {
 });
 
 test("assign: group gets mention + card link, task and card show the assignee", async () => {
-  const a = await m.assign.assignAction(m.projects.project("p1")!, aid, 1, "مدیر", "https://hub.x/");
+  const a = await m.assign.assignAction(m.projects.project("p1")!, aid, 1, "مدیر", "https://hub.x/", { due: "1405/09/25", priority: "urgent" });
   assert.equal(a.name, "فلاح");
   const msg = sent.at(-1)!;
   assert.equal(msg.chat_id, "-100777");
   assert.equal(msg.parse_mode, "HTML");
   assert.ok(msg.text.startsWith("@ms_Fallah01 یک کار به شما اساین شد"));
+  assert.match(msg.text, /مهلت: ۱۴۰۵\/۰۹\/۲۵ · اولویت: فوری/);
   assert.match(msg.text, /«لنز آیفون ۱۷» به ۳ تای اول/);
   assert.match(msg.text, /مشکل: .*نتیجه شماره ۱۰.*۱ بار/);
-  assert.match(msg.text, /کاری که شما باید انجام دهید: اضافه کردن ۲ پرسش متداول/);
-  assert.doesNotMatch(msg.text, /کاری که شما باید انجام دهید:.*عنوان سئو/);
+  assert.match(msg.text, /کار شما: ۱\) .*۲ پرسش متداول/);
+  assert.doesNotMatch(msg.text, /کار شما:.*عنوان سئو/);
   assert.ok(msg.text.split("\n").length <= 8);
-  assert.ok(msg.text.includes(`https://hub.x/p/p1/today?a=${aid}`));
+  assert.ok(msg.text.includes(`https://hub.x/p/p1/tasks/${taskId}`));
+  const t = m.db.one<{ due: string; priority: string; brief: string; assigned_by: string; status: string }>("SELECT due, priority, brief, assigned_by, status FROM tasks WHERE id=?", taskId)!;
+  assert.deepEqual([t.due, t.priority, t.assigned_by, t.status], ["1405/09/25", "urgent", "مدیر", "todo"]);
+  const brief = JSON.parse(t.brief);
+  assert.ok(brief.problem && brief.steps.length && brief.acceptance.length);
   assert.equal(m.db.one<{ assignee_id: number }>("SELECT assignee_id FROM tasks WHERE id=?", taskId)!.assignee_id, 1);
   assert.equal((m.ga.get(aid)!.draft.assignee as { name: string }).name, "فلاح");
 });
@@ -86,4 +91,34 @@ test("assign: group gets mention + card link, task and card show the assignee", 
 test("numeric telegram id becomes a clickable mention", async () => {
   await m.assign.assignAction(m.projects.project("p1")!, aid, 2, "مدیر", "https://hub.x");
   assert.ok(sent.at(-1)!.text.startsWith('<a href="tg://user?id=123456789">هادی</a>'));
+});
+
+test("hand-off: assignee checks steps and submits, reviewer gets mentioned; reject returns it, approve closes it", async () => {
+  const p = m.projects.project("p1")!;
+  const flow = await import("../lib/task-flow");
+  const auth = await import("../lib/auth");
+  void auth;
+  const fallah = m.db.one<import("../lib/auth").User>("SELECT * FROM users WHERE id=1")!;
+  const hadi = m.db.one<import("../lib/auth").User>("SELECT * FROM users WHERE id=2")!;
+  m.db.run("INSERT INTO users(username,name,pass_hash,created_at,telegram_chat,active) VALUES ('m','مدیر','x',?,'@boss_user',1)", Date.now() / 1000);
+  await m.assign.assignAction(p, aid, 1, "مدیر", "https://hub.x", { due: "1405/09/25" });
+  await assert.rejects(flow.taskStep(p, taskId, hadi, false, { op: "start" }, "https://hub.x"), /فقط مسئول/);
+  await assert.rejects(flow.taskStep(p, taskId, fallah, false, { op: "submit" }, "https://hub.x"), /تیک نخورده/);
+  const steps = flow.getTask(taskId)!.briefObj.steps;
+  for (let i = 0; i < steps.length; i++) await flow.taskStep(p, taskId, fallah, false, { op: "check", i, done: true }, "https://hub.x");
+  assert.equal(flow.getTask(taskId)!.status, "doing");
+  await flow.taskStep(p, taskId, fallah, false, { op: "submit" }, "https://hub.x");
+  assert.equal(flow.getTask(taskId)!.status, "review");
+  assert.ok(sent.at(-1)!.text.startsWith("@boss_user کار «"));
+  assert.match(sent.at(-1)!.text, /برای بررسی تحویل داد/);
+  await assert.rejects(flow.taskStep(p, taskId, fallah, false, { op: "approve" }, "https://hub.x"), /فقط مدیر/);
+  await flow.taskStep(p, taskId, hadi, true, { op: "reject", note: "عکس جا افتاده" }, "https://hub.x");
+  assert.equal(flow.getTask(taskId)!.status, "doing");
+  assert.match(sent.at(-1)!.text, /^@ms_Fallah01 .*برای اصلاح برگشت[\s\S]*عکس جا افتاده/);
+  await flow.taskStep(p, taskId, fallah, false, { op: "submit" }, "https://hub.x");
+  await flow.taskStep(p, taskId, hadi, true, { op: "approve" }, "https://hub.x");
+  assert.equal(flow.getTask(taskId)!.status, "done");
+  assert.match(sent.at(-1)!.text, /تأیید شد/);
+  const w = m.ga.get(aid)!.work;
+  assert.ok(w.steps.filter((s) => s.who === "human").every((s) => s.state === "done"));
 });

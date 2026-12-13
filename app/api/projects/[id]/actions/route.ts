@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if ("response" in gate) return gate.response;
   const p = project(pid);
   if (!p) return NextResponse.json({ error: "پروژه پیدا نشد" }, { status: 404 });
-  const b = await req.json().catch(() => ({})) as { op?: string; suggestion?: Suggestion; key?: string; id?: number; user_id?: number; fix_id?: number; status?: "doing" | "published" };
+  const b = await req.json().catch(() => ({})) as { op?: string; suggestion?: Suggestion; key?: string; id?: number; user_id?: number; fix_id?: number; due?: string; priority?: "urgent" | "normal" | "low"; status?: "doing" | "published" };
   try {
     let result: unknown = { ok: true };
     switch (b.op) {
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       case "assign": {
         const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || req.nextUrl.host;
         const proto = (req.headers.get("x-forwarded-proto") || req.nextUrl.protocol.replace(":", "")).split(",")[0].trim();
-        result = { assignee: await assignAction(p, Number(b.id), Number(b.user_id), gate.user.name, process.env.HUB_PUBLIC_URL || `${proto}://${host}`) };
+        result = { assignee: await assignAction(p, Number(b.id), Number(b.user_id), gate.user.name, process.env.HUB_PUBLIC_URL || `${proto}://${host}`, { due: b.due, priority: b.priority }) };
         break;
       }
       default: return NextResponse.json({ error: "عملیات نامعتبر" }, { status: 400 });

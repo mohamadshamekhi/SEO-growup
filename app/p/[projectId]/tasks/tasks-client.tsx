@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/client/api";
 
-type Task = { id: number; title: string; status: string; due: string; assignee: string | null; assignee_id: number | null; ref?: string };
+type Task = { id: number; title: string; status: string; due: string; assignee: string | null; assignee_id: number | null; ref?: string; priority?: string; brief?: string };
 
-const STATUS_FA: Record<string, string> = { todo: "برای انجام", doing: "در حال انجام", done: "انجام‌شده" };
+const STATUS_FA: Record<string, string> = { todo: "برای انجام", doing: "در حال انجام", review: "منتظر بررسی", done: "انجام‌شده" };
+const PRIO_FA: Record<string, string> = { urgent: "فوری", normal: "معمولی", low: "کم" };
 
 // Assignee picker is deferred to Phase 6's frontend polish pass — the API already supports
 // assignee_id (see POST /api/projects/[id]/tasks), this client just doesn't expose it yet.
@@ -56,7 +57,7 @@ export function TasksClient({ projectId, initialTasks }: { projectId: string; in
       </form>
       {err && <div className="err" role="alert">{err}</div>}
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead><tr><th>وضعیت</th><th>عنوان</th><th>مسئول</th><th>مهلت</th><th></th></tr></thead>
+        <thead><tr><th>وضعیت</th><th>عنوان</th><th>مسئول</th><th>مهلت</th><th>اولویت</th><th></th></tr></thead>
         <tbody>
           {tasks.map((t) => (
             <tr key={t.id} style={{ borderTop: "1px solid #333" }}>
@@ -65,9 +66,10 @@ export function TasksClient({ projectId, initialTasks }: { projectId: string; in
                   {Object.entries(STATUS_FA).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </td>
-              <td>{t.ref?.startsWith("/") ? <Link href={t.ref}>{t.title}</Link> : t.title}{t.ref?.startsWith("/p/") && t.ref.includes("/today") && <span className="muted small"> · پیش‌نویس آماده</span>}</td>
+              <td><Link href={`/p/${projectId}/tasks/${t.id}`}>{t.title}</Link>{t.priority === "urgent" && <span className="chip bad" style={{ marginInlineStart: 6 }}>فوری</span>}{t.ref?.startsWith("/p/") && t.ref.includes("/today") && <span className="muted small"> · <Link href={t.ref}>پیش‌نویس آماده</Link></span>}</td>
               <td>{t.assignee || "—"}</td>
               <td className="ltr">{t.due || "—"}</td>
+              <td>{PRIO_FA[t.priority || "normal"]}</td>
               <td><button className="btn sm danger" onClick={() => del(t.id)}>حذف</button></td>
             </tr>
           ))}

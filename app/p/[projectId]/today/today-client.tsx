@@ -21,12 +21,14 @@ const OWNER_FA = {
   human: ["نیاز به نیروی متخصص", "warn"], done: ["کارها انجام شده؛ «منتشر شد» را بزنید", "good"],
 } as const;
 const STEP_FA = { running: "سیستم در حال انجام", click: "منتظر کلیک شما", todo: "باید انجام شود", done: "انجام شد" } as const;
+const toLatin = (s: string) => s.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).trim();
+const PRIO_FA = { urgent: "فوری", normal: "معمولی", low: "کم" } as const;
 const TABS = [["todo", "پیشنهادهای امروز"], ["doing", "در حال انجام"], ["done", "منتشرشده و نتیجه"]] as const;
 
 type Toast = { text: string; undo?: () => void } | null;
 
-export function TodayClient({ projectId, suggestions: initS, actions: initA, canEdit, initialTab, openId, members }: {
-  projectId: string; suggestions: Suggestion[]; actions: Action[]; canEdit: boolean; members: Member[]; initialTab: string; openId: number | null;
+export function TodayClient({ projectId, suggestions: initS, actions: initA, canEdit, initialTab, openId, members, defaultDue }: {
+  projectId: string; suggestions: Suggestion[]; actions: Action[]; canEdit: boolean; members: Member[]; defaultDue: string; initialTab: string; openId: number | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -40,6 +42,8 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
   const [toast, setToast] = useState<Toast>(null);
   const [open, setOpen] = useState<number | null>(openId);
   const [pick, setPick] = useState<Record<number, string>>({});
+  const [due, setDue] = useState<Record<number, string>>({});
+  const [prio, setPrio] = useState<Record<number, "urgent" | "normal" | "low">>({});
   const [preview, setPreview] = useState<{ id: number; fix_id: number; html: string; words: [number, number] } | null>(null);
   const previewRef = useRef<HTMLDialogElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,7 +118,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
     if (!uid) { setErr("اول یک نفر را انتخاب کنید."); return; }
     setBusy(`${a.id}:assign`); setErr("");
     try {
-      const r = await call<{ assignee: Assignee }>({ op: "assign", id: a.id, user_id: uid });
+      const r = await call<{ assignee: Assignee }>({ op: "assign", id: a.id, user_id: uid, due: toLatin(due[a.id] ?? defaultDue), priority: prio[a.id] || "normal" });
       setActs((x) => x.map((y) => (y.id === a.id ? { ...y, draft: { ...y.draft, assignee: r.assignee } } : y)));
       setPick((x) => ({ ...x, [a.id]: "" }));
       showToast({ text: `به ${r.assignee.name} اساین شد و در گروه تلگرام با لینک کار اطلاع داده شد.` });
@@ -223,7 +227,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                     <span className="muted small">{formatJalali(a.created * 1000)}</span>
                   </div>
                   <h3>{a.title}</h3>
-                  {(a.draft.assignee as Assignee | undefined)?.name && <p className="small">مسئول: <strong>{(a.draft.assignee as Assignee).name}</strong> <span className="muted">(اساین توسط {(a.draft.assignee as Assignee).by})</span></p>}
+                  {(a.draft.assignee as Assignee | undefined)?.name && <p className="small">مسئول: <strong>{(a.draft.assignee as Assignee).name}</strong> <span className="muted">(اساین توسط {(a.draft.assignee as Assignee).by}{(a.draft.assignee as Assignee).due ? ` · مهلت ${(a.draft.assignee as Assignee).due}` : ""})</span>{(a.draft.assignee as Assignee).task_id ? <> · <Link href={`/p/${projectId}/tasks/${(a.draft.assignee as Assignee).task_id}`}>صفحه کار</Link></> : null}</p>}
                   {a.url && <p className="ltr mono small seo-url" style={{ maxWidth: "100%" }}>{decodeURIComponent(a.url)}</p>}
                   {a.status === "doing" && a.work?.problem && <p className="work-problem"><strong>مشکل چیست: </strong>{a.work.problem}</p>}
                   {a.status === "doing" && a.work?.steps.length > 0 && (
@@ -256,11 +260,19 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                 {canEdit && (
                   <div className="todo-acts">
                     {a.status === "doing" && members.length > 0 && (
-                      <div className="row" style={{ gap: 4 }}>
+                      <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>
                         <select aria-label={`اساین «${a.title}» به`} value={pick[a.id] || ""} onChange={(e) => setPick((x) => ({ ...x, [a.id]: e.target.value }))}>
                           <option value="">{(a.draft.assignee as Assignee | undefined)?.name ? "تغییر مسئول..." : "اساین به..."}</option>
                           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                         </select>
+                        {pick[a.id] && (
+                          <>
+                            <input className="ltr" style={{ width: 110 }} aria-label="مهلت (شمسی)" placeholder="1405/09/25" value={due[a.id] ?? defaultDue} onChange={(e) => setDue((x) => ({ ...x, [a.id]: e.target.value }))} />
+                            <select aria-label="اولویت" value={prio[a.id] || "normal"} onChange={(e) => setPrio((x) => ({ ...x, [a.id]: e.target.value as "urgent" | "normal" | "low" }))}>
+                              {(Object.entries(PRIO_FA) as [keyof typeof PRIO_FA, string][]).map(([k, l]) => <option key={k} value={k}>اولویت {l}</option>)}
+                            </select>
+                          </>
+                        )}
                         <button type="button" className="btn sm" disabled={!!busy || !pick[a.id]} onClick={() => assign(a)}>{busy === `${a.id}:assign` ? "در حال ارسال..." : "اساین و اطلاع در تلگرام"}</button>
                       </div>
                     )}

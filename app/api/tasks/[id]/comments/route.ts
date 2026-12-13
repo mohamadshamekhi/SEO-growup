@@ -6,11 +6,13 @@ import { logActivity } from "@/lib/activity";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tid = Number(id);
-  const t = one<{ project_id: string }>("SELECT project_id FROM tasks WHERE id=?", tid);
+  const t = one<{ project_id: string; assignee_id: number | null }>("SELECT project_id, assignee_id FROM tasks WHERE id=?", tid);
   if (!t) return NextResponse.json({ error: "پیدا نشد" }, { status: 404 });
 
-  const gate = requireProjectAccess(req, t.project_id, "edit");
+  // The assignee may comment on their own task even with view-only access (report results, ask for help).
+  const gate = requireProjectAccess(req, t.project_id, "view");
   if ("response" in gate) return gate.response;
+  if (gate.role === "viewer" && t.assignee_id !== gate.user.id) return NextResponse.json({ error: "شما اجازه این کار را ندارید" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
   const text = String(body.body || "").trim().slice(0, 2000);

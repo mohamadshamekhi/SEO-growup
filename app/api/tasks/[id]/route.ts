@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const body = await req.json().catch(() => ({}));
   const status = body.status ?? t.status;
-  if (!["todo", "doing", "done"].includes(status)) return NextResponse.json({ error: "وضعیت نامعتبر است" }, { status: 400 });
+  if (!["todo", "doing", "review", "done"].includes(status)) return NextResponse.json({ error: "وضعیت نامعتبر است" }, { status: 400 });
   const who = "assignee_id" in body ? (body.assignee_id ? Number(body.assignee_id) : null) : t.assignee_id;
   if (who) {
     const target = one<User>("SELECT * FROM users WHERE id=?", who);

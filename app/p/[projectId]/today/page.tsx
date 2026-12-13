@@ -9,6 +9,11 @@ import { TodayClient } from "./today-client";
 
 export const dynamic = "force-dynamic";
 
+/** Default deadline for a new assignment: N days from today, Jalali. */
+function dueIn(days: number): string {
+  return jalaliYmd(Date.now() + days * 86400000);
+}
+
 function todayFa(): string {
   return jalaliYmd(Date.now()).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 }
@@ -25,7 +30,7 @@ export default async function TodayTab({ params, searchParams }: { params: Promi
     <div>
       <div className="page-head"><div className="head-title"><h1>امروز چه کنم</h1></div></div>
       <p className="page-note">{today} · کارهایی که بیشترین اثر را روی رشد سایت، پیج و فروش دارند؛ از سئو و محتوا تا اینستاگرام، کمپین و رقبا. «انجامش بده» پیش‌نویس آماده می‌سازد؛ هیچ چیز بدون تأیید شما منتشر نمی‌شود.</p>
-      <TodayClient projectId={projectId} suggestions={suggestions(p)} actions={list(projectId)} members={members(projectId)} canEdit={r === "admin" || r === "editor"} initialTab={sp.tab || (sp.a ? "doing" : "todo")} openId={sp.a ? Number(sp.a) : null} />
+      <TodayClient projectId={projectId} suggestions={suggestions(p)} actions={list(projectId)} members={members(projectId)} defaultDue={dueIn(3)} canEdit={r === "admin" || r === "editor"} initialTab={sp.tab || (sp.a ? "doing" : "todo")} openId={sp.a ? Number(sp.a) : null} />
     </div>
   );
 }

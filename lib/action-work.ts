@@ -129,6 +129,7 @@ export function workOf(a: Pick<Action, "kind" | "url" | "draft" | "status"> & Pa
   } else {
     steps = draftSteps(a.kind, a.url, d);
   }
+  if (d.human_done_at) steps = steps.map((s) => (s.who === "human" ? { ...s, state: "done" } : s));
   if (a.status !== "doing") steps = steps.map((s) => ({ ...s, state: "done" }));
   const open = steps.filter((s) => s.state !== "done");
   const owner: Work["owner"] = open.some((s) => s.state === "running") ? "system"
