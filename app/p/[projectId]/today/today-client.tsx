@@ -15,6 +15,11 @@ const KIND_FA: Record<Kind, string> = {
 const SOURCE_FA: Record<string, string> = { seo: "سئو", content: "محتوا", social: "اینستاگرام", campaign: "کمپین", competitor: "رقبا", tech: "فنی", sales: "فروش" };
 const EFFORT_FA = { low: ["کم", "good"], mid: ["متوسط", "info"], high: ["زیاد", "warn"] } as const;
 const STATUS_FA: Record<Action["status"], string> = { doing: "در حال انجام", published: "منتشر شد؛ منتظر نتیجه", measured: "نتیجه سنجیده شد", dismissed: "رد شده" };
+const OWNER_FA = {
+  system: ["سیستم در حال انجام است", "info"], click: ["آماده؛ با یک کلیک سیستم انجام می‌دهد", "good"],
+  human: ["نیاز به نیروی متخصص", "warn"], done: ["کارها انجام شده؛ «منتشر شد» را بزنید", "good"],
+} as const;
+const STEP_FA = { running: "سیستم در حال انجام", click: "منتظر کلیک شما", todo: "باید انجام شود", done: "انجام شد" } as const;
 const TABS = [["todo", "پیشنهادهای امروز"], ["doing", "در حال انجام"], ["done", "منتشرشده و نتیجه"]] as const;
 
 type Toast = { text: string; undo?: () => void } | null;
@@ -85,7 +90,8 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
         setActs((x) => x.map((y) => (y.id === a.id ? n : y)));
         showToast({ text: "پیش‌نویس تازه ساخته شد." });
       } else if (op === "apply") {
-        const r = await call<{ title: string }>({ op: "apply", id: a.id });
+        const r = await call<{ title: string; action: Action }>({ op: "apply", id: a.id });
+        if (r.action) setActs((x) => x.map((y) => (y.id === a.id ? r.action : y)));
         showToast({ text: `روی سایت ثبت شد: «${r.title}». اگر کار دیگری از این پیش‌نویس نمانده، «منتشر شد» را بزنید.` });
       } else {
         await call({ op: "telegram", id: a.id });
@@ -178,6 +184,23 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
                   </div>
                   <h3>{a.title}</h3>
                   {a.url && <p className="ltr mono small seo-url" style={{ maxWidth: "100%" }}>{decodeURIComponent(a.url)}</p>}
+                  {a.status === "doing" && a.work?.steps.length > 0 && (
+                    <div className="work-split">
+                      <div className="row" style={{ gap: 6, alignItems: "center" }}>
+                        <strong className="small">چه کسی انجام می‌دهد</strong>
+                        <span className={`chip ${OWNER_FA[a.work.owner][1]}`}>{OWNER_FA[a.work.owner][0]}</span>
+                      </div>
+                      <ul>
+                        {a.work.steps.map((s, i) => (
+                          <li key={i} className={s.state === "done" ? "muted" : ""}>
+                            <span className={`chip ${s.who === "system" ? "info" : "warn"}`}>{s.who === "system" ? "سیستم" : "نیروی متخصص"}</span>
+                            <span className={s.state === "done" ? "work-done" : ""}>{s.text}</span>
+                            <span className="muted small">· {STEP_FA[s.state]}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {(a.status === "published" || a.status === "measured") && a.baseline && (
                     <p className="small">
                       قبل: جایگاه {a.baseline.position != null ? faNum(a.baseline.position, 1) : "—"}، {faNum(a.baseline.impressions)} نمایش، {faNum(a.baseline.clicks)} کلیک

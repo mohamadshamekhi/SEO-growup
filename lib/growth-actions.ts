@@ -19,6 +19,7 @@ import { generatePlan } from "./campaign-plan";
 import { tgConfig, tgSend } from "./publisher";
 import { jalaliYmd } from "./intl/jalali";
 import type { ProjectRow } from "./projects";
+import { workOf, type Work } from "./action-work";
 
 export type Kind = "landing" | "article" | "optimize" | "refresh" | "social" | "campaign" | "fix_issues" | "review_content" | "plan_week" | "merge";
 export type Effort = "low" | "mid" | "high";
@@ -35,7 +36,7 @@ export type Suggestion = {
 export type Action = {
   id: number; skey: string; source: string; kind: Kind; title: string; target: string; url: string; impact: number; effort: Effort;
   status: "doing" | "published" | "measured" | "dismissed"; draft: Record<string, unknown>; baseline: Metrics | null; result: { after?: Metrics; verdict?: string } | null;
-  task_id: number | null; created: number; published_at: number | null;
+  task_id: number | null; created: number; published_at: number | null; work: Work;
 };
 type Metrics = { position: number | null; impressions: number; clicks: number; snap: string | null };
 
@@ -215,7 +216,8 @@ async function draftFor(project: ProjectRow, s: Suggestion, user: string): Promi
 
 // ---------- lifecycle ----------
 function decode(r: Record<string, unknown>): Action {
-  return { ...(r as unknown as Action), draft: JSON.parse(String(r.draft || "{}")), baseline: JSON.parse(String(r.baseline || "null")), result: JSON.parse(String(r.result || "null")) };
+  const a = { ...(r as unknown as Action), draft: JSON.parse(String(r.draft || "{}")), baseline: JSON.parse(String(r.baseline || "null")), result: JSON.parse(String(r.result || "null")) };
+  return { ...a, work: workOf(a) };
 }
 
 export function list(pid: string, status?: string): Action[] {
@@ -275,7 +277,7 @@ export async function redraft(project: ProjectRow, user: string, id: number): Pr
 }
 
 /** Applies a draft's SEO title + meta to the live page (optimize/refresh/merge), undoable from history. */
-export async function applyTitleMeta(project: ProjectRow, user: string, id: number): Promise<{ title: string; meta: string }> {
+export async function applyTitleMeta(project: ProjectRow, user: string, id: number): Promise<{ title: string; meta: string; action: Action }> {
   const a = get(id);
   if (!a || !a.url) throw new Error("این اقدام صفحه مشخصی ندارد.");
   const title = String(a.draft.title || "").trim(), meta = String(a.draft.meta || "").trim();
@@ -293,7 +295,7 @@ export async function applyTitleMeta(project: ProjectRow, user: string, id: numb
     if (st.status !== "done") throw new Error(st.apply_error || "ثبت روی سایت ناموفق بود");
   }
   run("UPDATE growth_actions SET draft=json_set(draft,'$.applied_at',?), updated=? WHERE id=?", dbNow(), dbNow(), id);
-  return { title, meta };
+  return { title, meta, action: get(id)! };
 }
 
 /** Sends a social draft to the team's Telegram group as today's Instagram task (explicit click only). */
