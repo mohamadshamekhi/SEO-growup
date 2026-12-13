@@ -147,6 +147,18 @@ export class Steve implements SiteAdapter {
   }
 
   /** Full article (the storefront lookup omits the body). */
+  /** 301 from an old path to a new one. Contract asked of steve/api: POST /redirect/create {from_path, to_path, status_code}. */
+  async createRedirect(from: string, to: string): Promise<void> {
+    const path = (u: string) => { try { return decodeURIComponent(new URL(u, this.base).pathname); } catch { return u; } };
+    const res = await fetch(this.base + "/redirect/create", {
+      method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "Accept-Language": "fa", Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify({ from_path: path(from), to_path: path(to), status_code: 301 }),
+    });
+    if (res.status === 404 || res.status === 405) throw new Error("API ریدایرکت هنوز روی سایت فعال نیست (تیم بکند باید اضافه کند)");
+    if (!res.ok) throw new Error(apiError(res.status, await res.text()));
+  }
+
   async articleBody(url: string): Promise<{ id: string; title: string; body: string }> {
     const a = await this.article(decodeURIComponent(url));
     const aid = (a.id || a._id) as string;

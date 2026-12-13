@@ -8,7 +8,7 @@ import { canAutoFix } from "./issue-autofix";
 import type { Action, Kind } from "./growth-actions";
 
 export type WorkState = "running" | "click" | "todo" | "done";
-export type WorkStep = { who: "system" | "human"; text: string; state: WorkState; key?: "title_meta" | "body" | "landing" | "issues" };
+export type WorkStep = { who: "system" | "human"; text: string; state: WorkState; key?: "title_meta" | "body" | "landing" | "issues" | "redirects" };
 export type Work = { owner: "system" | "click" | "human" | "done"; steps: WorkStep[]; problem: string };
 
 type ProblemInput = Pick<Action, "kind" | "target" | "url" | "baseline">;
@@ -79,7 +79,7 @@ function draftSteps(kind: Kind, url: string, d: Record<string, unknown>): WorkSt
   if (sec) h(`اضافه یا بازنویسی ${faNum(sec)} بخش از متن صفحه طبق «ساختار تیترها»`);
   if (len(d.faq)) h(`اضافه کردن ${faNum(len(d.faq))} پرسش متداول به صفحه`);
   if (len(d.internal_links)) h(`گذاشتن ${faNum(len(d.internal_links))} لینک داخلی`);
-  if (len(d.redirects)) h(`ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱ (برنامه‌نویس سایت؛ API سایت هنوز ریدایرکت دلخواه ندارد)`);
+  if (len(d.redirects)) S.push({ who: "system", key: "redirects", text: `ساخت ${faNum(len(d.redirects))} ریدایرکت ۳۰۱ (با دکمه «به‌روزرسانی خودکار سایت»؛ نیاز به API ریدایرکت در سایت)`, state: d.redirects_applied_at ? "done" : "click" });
   if (len(d.steps)) h(`انجام ${faNum(len(d.steps))} قدم یکی‌سازی صفحه‌ها`);
   if (len(d.checklist)) h(`بررسی چک‌لیست (${faNum(len(d.checklist))} مورد)`);
   if (kind === "social") {

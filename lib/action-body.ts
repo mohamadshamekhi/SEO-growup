@@ -57,9 +57,10 @@ type ArticleApi = { articleBody(url: string): Promise<{ id: string; title: strin
 
 const isProduct = (url: string) => /\/product\//.test(url);
 
-export async function prepareBody(project: ProjectRow, actionId: number): Promise<{ fix_id: number; html: string; words: [number, number] }> {
+export async function prepareBody(project: ProjectRow, actionId: number, opts: { skipFaq?: boolean } = {}): Promise<{ fix_id: number; html: string; words: [number, number] }> {
   const a = get(actionId);
   if (!a || (a as unknown as { project_id: string }).project_id !== project.id) throw new Error("کار پیدا نشد");
+  if (opts.skipFaq) a.draft = { ...a.draft, faq: [] };
   if (!canApplyBody(a)) throw new Error("این کار تغییری برای متن مقاله ندارد یا صفحه‌اش مقاله نیست.");
   const cfg = adapters.config(project.id);
   const product = isProduct(a.url);
@@ -110,9 +111,27 @@ export async function autoUpdate(project: ProjectRow, user: string, actionId: nu
   if (a.url && typeof d.title === "string" && typeof d.meta === "string" && !d.applied_at) {
     try { await applyTitleMeta(project, user, actionId); done.push("عنوان و توضیح"); } catch (e) { failed.push(`عنوان و توضیح: ${(e as Error).message}`); }
   }
-  if (canApplyBody(a) && !d.body_applied_at) {
+  // Product FAQ goes into the product's own FAQ field: the storefront renders it as FAQPage schema (rich result).
+  let faqDone = false;
+  if (isProduct(a.url) && Array.isArray(d.faq) && d.faq.length && !d.faq_applied_at) {
+    const items = (d.faq as { q?: string; a?: string; question?: string; answer?: string }[])
+      .map((x) => ({ question: String(x.q || x.question || "").trim(), answer: String(x.a || x.answer || "").trim() }))
+      .filter((x) => x.question.length >= 8 && x.question.length <= 160 && x.answer.length >= 15 && x.answer.length <= 400 && !/تومان|ریال/.test(x.answer));
+    if (items.length) {
+      try {
+        const fid = upsertFix(project.id, a.url, "kw_faq", "", JSON.stringify(items), `اقدام رشد #${actionId}: پرسش‌های متداول محصول (اسکیما FAQPage)`, "approved");
+        await adapters.applyFixes(project, [fid], user);
+        const st = one<{ status: string; apply_error: string }>("SELECT status, apply_error FROM fixes WHERE id=?", fid)!;
+        if (st.status !== "done") throw new Error(st.apply_error || "ثبت نشد");
+        run("UPDATE growth_actions SET draft=json_set(draft,'$.faq_applied_at',?), updated=? WHERE id=?", now(), now(), actionId);
+        done.push(`${items.length} پرسش متداول محصول (با اسکیمای گوگل)`);
+        faqDone = true;
+      } catch { /* product already has its own FAQ: they go into the description below instead */ }
+    }
+  }
+  if (canApplyBody(faqDone ? { ...a, draft: { ...d, faq: [] } } : a) && !d.body_applied_at) {
     try {
-      const pre = await prepareBody(project, actionId);
+      const pre = await prepareBody(project, actionId, { skipFaq: faqDone });
       await applyBody(project, user, actionId, pre.fix_id);
       done.push(isProduct(a.url) ? "توضیحات محصول" : "متن مقاله");
     } catch (e) { failed.push(`${isProduct(a.url) ? "توضیحات محصول" : "متن مقاله"}: ${(e as Error).message}`); }
@@ -123,6 +142,18 @@ export async function autoUpdate(project: ProjectRow, user: string, actionId: nu
     const cid = Number(addContent(project.id, "article", topic, articleBrief(project, topic, a.target, notes)));
     run("UPDATE growth_actions SET draft=json_set(draft,'$.content_id',?), updated=? WHERE id=?", cid, now(), actionId);
     done.push("صفحه جدید در صف نوشتن (به‌صورت مقاله پیش‌نویس روی سایت می‌رود)");
+  }
+  if (a.kind === "merge" && Array.isArray(d.redirects) && d.redirects.length && !d.redirects_applied_at) {
+    const api = adapters.client(project.id) as unknown as { createRedirect?: (from: string, to: string) => Promise<void> };
+    if (typeof api.createRedirect !== "function") failed.push("ریدایرکت: روی این سایت پشتیبانی نمی‌شود");
+    else {
+      let ok = 0;
+      for (const r of d.redirects as { from?: string; to?: string }[]) {
+        if (!r.from || !r.to) continue;
+        try { await api.createRedirect(r.from, r.to); ok++; } catch (e) { failed.push(`ریدایرکت ${decodeURIComponent(r.from).slice(0, 60)}: ${(e as Error).message}`); break; }
+      }
+      if (ok) { done.push(`${ok} ریدایرکت ۳۰۱`); run("UPDATE growth_actions SET draft=json_set(draft,'$.redirects_applied_at',?), updated=? WHERE id=?", now(), now(), actionId); }
+    }
   }
   if (a.kind === "fix_issues") {
     const open = q<{ id: number; code: string; url: string }>("SELECT id, code, url FROM issues WHERE project_id=? AND status='open' ORDER BY severity='critical' DESC, id LIMIT 300", project.id)

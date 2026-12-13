@@ -134,3 +134,28 @@ test("landing without a page: one click queues it as a draft article", async () 
   assert.equal(m.db.one<{ status: string; kind: string }>("SELECT status, kind FROM content WHERE id=?", cid)?.status, "queued");
   assert.equal(r.action.work.steps[0].state, "running");
 });
+
+test("product FAQ goes to the product's FAQ field (FAQPage schema), not into the description", async () => {
+  const now = Date.now() / 1000;
+  const before = patches.length;
+  const id = Number(m.db.run(
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,created_by,created,updated) VALUES ('p1','k5','seo','optimize','محصول ۲','محافظ لنز','https://stevemobile.com/product/lens',50,'low','doing',?,'null','admin',?,?)",
+    JSON.stringify({ faq: [{ q: "این محافظ با قاب سازگار است؟", a: "بله، ضخامت کمی دارد و با بیشتر قاب‌ها مشکلی ندارد." }] }), now, now,
+  ).lastInsertRowid);
+  const r = await m.body.autoUpdate(m.projects.project("p1")!, "admin", id);
+  assert.deepEqual(r.failed, []);
+  assert.match(r.done[0], /پرسش متداول محصول/);
+  const faqPatch = patches.slice(before).find((p) => Array.isArray(p.faq));
+  assert.deepEqual(faqPatch?.faq, [{ question: "این محافظ با قاب سازگار است؟", answer: "بله، ضخامت کمی دارد و با بیشتر قاب‌ها مشکلی ندارد." }]);
+});
+
+test("merge redirects: site without a redirect API → clear failure, nothing marked done", async () => {
+  const now = Date.now() / 1000;
+  const id = Number(m.db.run(
+    "INSERT INTO growth_actions(project_id,skey,source,kind,title,target,url,impact,effort,status,draft,baseline,created_by,created,updated) VALUES ('p1','k6','seo','merge','یکی کردن','لنز','https://stevemobile.com/blog/lens',40,'mid','doing',?,'null','admin',?,?)",
+    JSON.stringify({ redirects: [{ from: "https://stevemobile.com/blog/old-lens", to: "https://stevemobile.com/blog/lens" }] }), now, now,
+  ).lastInsertRowid);
+  const r = await m.body.autoUpdate(m.projects.project("p1")!, "admin", id);
+  assert.match(r.failed.join(" "), /API ریدایرکت هنوز روی سایت فعال نیست/);
+  assert.equal(r.action.work.steps.find((s) => s.key === "redirects")?.state, "click");
+});
