@@ -168,8 +168,9 @@ export async function runChecks(p: ProjectRow): Promise<Checks> {
   if (home.status === 200) {
     out.enamad = { ok: hasEnamad(home.body), detail: hasEnamad(home.body) ? "نماد اینماد روی سایت هست" : "کد نماد اینماد در صفحه اصلی پیدا نشد" };
     out.org_schema = { ok: hasOrgSchema(home.body), detail: hasOrgSchema(home.body) ? "داده ساخت‌یافته فروشگاه (Organization) هست" : "صفحه اصلی داده ساخت‌یافته Organization/Store ندارد" };
-    const tel = /href=["']tel:/i.test(home.body);
-    out.contact = { ok: tel, detail: tel ? "شماره تماس قابل کلیک در سایت هست" : "شماره تماس قابل کلیک (tel:) در صفحه اصلی پیدا نشد" };
+    const telRe = /href=["']tel:/i;
+    const tel = telRe.test(home.body) || telRe.test((await fetchUrl(`https://${p.domain}/contact-us`)).body || "");
+    out.contact = { ok: tel, detail: tel ? "شماره تماس قابل کلیک در سایت هست" : "شماره تماس قابل کلیک (tel:) در صفحه اصلی و «تماس با ما» پیدا نشد" };
   } else {
     const d = `صفحه اصلی باز نشد (${home.status || home.error})`;
     out.enamad = { ok: false, detail: d }; out.org_schema = { ok: false, detail: d }; out.contact = { ok: false, detail: d };
