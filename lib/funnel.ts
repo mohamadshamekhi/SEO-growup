@@ -49,10 +49,36 @@ export function setMargin(pid: string, url: string, level: string) {
   setSetting(`margins:${pid}`, m);
 }
 
+/** Bulk margin rules: a word in the product name or brand ("قاب", "Anker") sets the level for every
+ * matching product that has no level of its own. Saves setting hundreds of products one by one. */
+export type MarginRule = { match: string; level: "high" | "low" };
+export function marginRules(pid: string): MarginRule[] {
+  return getSetting<MarginRule[]>(`margin_rules:${pid}`, []);
+}
+export function setMarginRules(pid: string, rules: unknown): MarginRule[] {
+  if (!Array.isArray(rules)) throw new Error("قوانین نامعتبر");
+  const out: MarginRule[] = [];
+  for (const r of rules.slice(0, 50)) {
+    const match = String((r as MarginRule)?.match || "").trim().slice(0, 60);
+    const level = (r as MarginRule)?.level;
+    if (match.length >= 2 && (level === "high" || level === "low") && !out.some((x) => x.match === match)) out.push({ match, level });
+  }
+  setSetting(`margin_rules:${pid}`, out);
+  return out;
+}
+/** Explicit per-product level wins, then the first matching rule, else normal. */
+export function marginOf(m: Record<string, string>, rules: MarginRule[], c: { url: string; name?: string; title?: string; brand?: string }): string {
+  if (m[c.url]) return m[c.url];
+  const hay = `${c.name || c.title || ""} ${c.brand || ""}`.toLowerCase();
+  return rules.find((r) => hay.includes(r.match.toLowerCase()))?.level || "normal";
+}
+export const marginWeight = (level: string) => WEIGHT[level] ?? 1;
+
 export function weights(pid: string): Record<string, number> {
   const m = margins(pid);
+  const rules = marginRules(pid);
   const out: Record<string, number> = {};
-  for (const r of catalogRows(pid, "product")) out[urlKey(r.url)] = WEIGHT[m[r.url] || "normal"] * (r.available === 0 ? 0.1 : 1);
+  for (const r of catalogRows(pid, "product")) out[urlKey(r.url)] = WEIGHT[marginOf(m, rules, r)] * (r.available === 0 ? 0.1 : 1);
   return out;
 }
 
@@ -100,6 +126,7 @@ export function rows(pid: string): Row[] {
   const seen = gscPages(pid);
   const came = ga.sources(pid);
   const m = margins(pid);
+  const rules = marginRules(pid);
   const out: Row[] = [];
   const rates = Object.values(data).filter((v) => v.views >= MIN_VIEWS && v.carts).map((v) => v.carts / v.views);
   const medianCart = median(rates);
@@ -107,7 +134,7 @@ export function rows(pid: string): Row[] {
     const k = urlKey(c.url);
     const g = seen[k] || { clicks: 0, impressions: 0, position: null };
     const f = data[k];
-    const level = m[c.url] || "normal";
+    const level = marginOf(m, rules, c);
     const r: Row = {
       url: c.url, name: c.name || c.title || k, available: c.available, words: Number(c.words || 0), margin: level,
       views: f ? f.views : null, carts: f ? f.carts : null, units: sold[k]?.units ?? 0,

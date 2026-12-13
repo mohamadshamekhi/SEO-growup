@@ -113,3 +113,9 @@ test("stories job sends today's picks to the Instagram team only, once a day, th
 
   assert.equal((await runStories(project("p1")!)).sent, 0); // once per day
 });
+
+test("higher-margin product wins a close call in the same role", () => {
+  const rows = [row("cheap", { units: 10, weight: 0.5 }), row("profit", { units: 7, weight: 2 })];
+  assert.equal(pick(rows, {}, 1, now)[0].url, "profit");
+  assert.equal(pick([row("cheap", { units: 10 }), row("profit", { units: 7 })], {}, 1, now)[0].url, "cheap"); // no weights: units decide
+});

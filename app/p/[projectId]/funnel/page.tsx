@@ -3,7 +3,8 @@
 import { notFound } from "next/navigation";
 import { project } from "@/lib/projects";
 import { FeedBox } from "./feed-box";
-import { rows, croList, tests, feedState, oosList, paidOos, restock } from "@/lib/funnel";
+import { MarginRules } from "./margin-rules";
+import { rows, croList, tests, feedState, marginRules, oosList, paidOos, restock } from "@/lib/funnel";
 import { rollbacks, batches } from "@/lib/policy";
 import { funnel as gaFunnel, getProperty, hasCartEvents, channels, tracking } from "@/lib/ga";
 import { impactSummary } from "@/lib/growth";
@@ -270,6 +271,11 @@ export default async function FunnelTab({ params }: { params: Promise<{ projectI
           ))}
         </section>
       )}
+
+      <section className="panel" style={{ marginBottom: 14 }}>
+        <h3>سود محصولات</h3>
+        <MarginRules projectId={pid} initial={marginRules(pid)} canEdit={r0 === "admin"} />
+      </section>
 
       <section className="panel" style={{ marginBottom: 14 }}>
         <h3>فید محصولات</h3>

@@ -45,3 +45,14 @@ test("csv feed + token lookup", async () => {
   feedRotate("p1");
   assert.equal(projectForToken(t, projects()), null); // old link dies
 });
+
+test("margin rules: explicit level wins, first matching rule, bad rules dropped", async () => {
+  const { marginOf, setMarginRules, marginRules } = await import("../lib/funnel");
+  const saved = setMarginRules("p1", [{ match: "قاب", level: "high" }, { match: "x", level: "high" }, { match: "kingbull", level: "low" }, { match: "قاب", level: "low" }, { match: "گلس", level: "normal" }]);
+  assert.deepEqual(saved, [{ match: "قاب", level: "high" }, { match: "kingbull", level: "low" }]);
+  assert.deepEqual(marginRules("p1"), saved);
+  assert.equal(marginOf({}, saved, { url: "a", name: "قاب آیفون" }), "high");
+  assert.equal(marginOf({}, saved, { url: "b", name: "گلس", brand: "KingBull" }), "low");
+  assert.equal(marginOf({ b: "high" }, saved, { url: "b", name: "گلس", brand: "KingBull" }), "high");
+  assert.equal(marginOf({}, saved, { url: "c", name: "شارژر" }), "normal");
+});

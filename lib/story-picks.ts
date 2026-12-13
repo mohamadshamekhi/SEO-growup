@@ -8,6 +8,8 @@
 export type StoryInput = {
   url: string; name: string; image: string; available: number | null;
   units: number; views: number | null; carts: number | null; impressions: number; clicks: number; stage: string | null; score: number;
+  /** profit weight from the sales tab (high 2, normal 1, low 0.5); missing = 1 */
+  weight?: number;
 };
 export type Role = "best" | "nudge" | "search" | "stock";
 export type StoryPick = StoryInput & { role: Role };
@@ -23,11 +25,13 @@ export function pick(rows: StoryInput[], shown: Record<string, number>, n: numbe
     const r = list.find((x) => !out.some((o) => o.url === x.url));
     if (r && out.length < n) out.push({ ...r, role });
   };
-  take("best", fresh.filter((r) => r.units > 0).sort((a, b) => b.units - a.units));
-  take("nudge", fresh.filter((r) => r.stage && NUDGE.has(r.stage) && (r.views ?? 0) > 0).sort((a, b) => (b.views ?? 0) - (a.views ?? 0)));
-  take("search", fresh.filter((r) => r.impressions > 0).sort((a, b) => b.impressions - a.impressions));
-  take("stock", fresh.filter((r) => (r.available ?? 0) > 0).sort((a, b) => (b.available ?? 0) - (a.available ?? 0)));
-  for (const r of [...fresh].sort((a, b) => b.score - a.score)) {
+  // Higher-margin products win ties and close calls in every role.
+  const w = (r: StoryInput) => r.weight ?? 1;
+  take("best", fresh.filter((r) => r.units > 0).sort((a, b) => b.units * w(b) - a.units * w(a)));
+  take("nudge", fresh.filter((r) => r.stage && NUDGE.has(r.stage) && (r.views ?? 0) > 0).sort((a, b) => (b.views ?? 0) * w(b) - (a.views ?? 0) * w(a)));
+  take("search", fresh.filter((r) => r.impressions > 0).sort((a, b) => b.impressions * w(b) - a.impressions * w(a)));
+  take("stock", fresh.filter((r) => (r.available ?? 0) > 0).sort((a, b) => (b.available ?? 0) * w(b) - (a.available ?? 0) * w(a)));
+  for (const r of [...fresh].sort((a, b) => b.score * w(b) - a.score * w(a))) {
     if (out.length >= n) break;
     take("stock", [r]);
   }

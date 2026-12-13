@@ -2,7 +2,7 @@
 // Instagram team on Telegram, remembers what was shown so products rotate.
 import { catalogRows, realImage } from "./catalog";
 import { getSetting, now as dbNow, setSetting } from "./db";
-import { rows as funnelRows } from "./funnel";
+import { marginWeight, rows as funnelRows } from "./funnel";
 import { jalaliToday } from "./planner";
 import type { ProjectRow } from "./projects";
 import { tgConfig, tgSend } from "./publisher";
@@ -13,7 +13,7 @@ export function inputs(pid: string): StoryInput[] {
   const images = new Map(catalogRows(pid, "product").map((c) => [c.url, realImage(c.images || [])]));
   return funnelRows(pid).map((r) => ({
     url: r.url, name: r.name, image: images.get(r.url) || "", available: r.available,
-    units: r.units, views: r.views, carts: r.carts, impressions: r.impressions, clicks: r.clicks, stage: r.stage, score: r.score,
+    units: r.units, views: r.views, carts: r.carts, impressions: r.impressions, clicks: r.clicks, stage: r.stage, score: r.score, weight: marginWeight(r.margin),
   }));
 }
 
