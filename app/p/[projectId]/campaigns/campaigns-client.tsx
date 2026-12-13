@@ -10,6 +10,7 @@ import { faNum } from "@/lib/intl/fa";
 import Icon from "@/components/Icon";
 import type { CampaignRow, CampaignType, CampaignStatus } from "@/lib/campaigns";
 import type { CampaignPlan } from "@/lib/campaign-plan";
+import type { CampaignApproval } from "@/lib/campaign-telegram";
 import { PlanView, planText } from "./plan-view";
 
 const TYPES: Record<CampaignType, string> = { seasonal: "فصلی/تخفیفی", content: "محتوایی", paid: "تبلیغاتی پولی" };
@@ -51,7 +52,7 @@ function idList(s: string): number[] {
   return s.split("\n").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0);
 }
 
-export function CampaignsClient({ projectId, initial, initialPlans }: { projectId: string; initial: CampaignRow[]; initialPlans: Record<number, CampaignPlan> }) {
+export function CampaignsClient({ projectId, initial, initialPlans, initialApprovals }: { projectId: string; initial: CampaignRow[]; initialPlans: Record<number, CampaignPlan>; initialApprovals: Record<number, CampaignApproval> }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [rows, setRows] = useState(initial);
@@ -66,6 +67,22 @@ export function CampaignsClient({ projectId, initial, initialPlans }: { projectI
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const planRef = useRef<HTMLDialogElement>(null);
+  const [approved, setApproved] = useState(initialApprovals);
+  const [sendBusy, setSendBusy] = useState<number | null>(null);
+  const [sentMsg, setSentMsg] = useState("");
+
+  async function approve(c: CampaignRow) {
+    setSendBusy(c.id); setErr(""); setSentMsg("");
+    try {
+      const res = await api<{ approval: CampaignApproval }>(`/api/campaigns/${c.id}/approve`, { method: "POST" });
+      setApproved((prev) => ({ ...prev, [c.id]: res.approval }));
+      setSentMsg(`کمپین «${c.name}» تأیید و به تلگرام ارسال شد.`);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "ارسال به تلگرام نشد");
+    } finally {
+      setSendBusy(null);
+    }
+  }
 
   function showPlan(id: number) { setViewing(id); setCopied(false); planRef.current?.showModal(); }
 
@@ -179,6 +196,7 @@ export function CampaignsClient({ projectId, initial, initialPlans }: { projectI
       </div>
 
       {err && <div className="err" role="alert">{err}</div>}
+      {sentMsg && <div className="ok-txt" role="status">{sentMsg}</div>}
 
       {!visible.length && <p className="muted">کمپینی در این دسته نیست.</p>}
 
@@ -189,7 +207,10 @@ export function CampaignsClient({ projectId, initial, initialPlans }: { projectI
             <div key={c.id} className="panel">
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <strong>{c.name}</strong>
-                <span className="chip">{TYPES[c.type]}</span>
+                <span className="row" style={{ gap: 4 }}>
+                  {approved[c.id] && <span className="chip ok" title={`توسط ${approved[c.id].by}`}>تأییدشده · ارسال به تلگرام</span>}
+                  <span className="chip">{TYPES[c.type]}</span>
+                </span>
               </div>
               <div className="row" style={{ gap: 8, marginTop: 6 }}>
                 <select value={c.status} onChange={(e) => quickStatus(c, e.target.value as CampaignStatus)}>
@@ -215,6 +236,9 @@ export function CampaignsClient({ projectId, initial, initialPlans }: { projectI
                     {planBusy === c.id ? "در حال نوشتن برنامه..." : "ساخت برنامه کامل"}
                   </button>
                 )}
+                <button type="button" className={`btn sm ${approved[c.id] ? "" : "primary"}`} disabled={sendBusy !== null} aria-busy={sendBusy === c.id} onClick={() => approve(c)}>
+                  {sendBusy === c.id ? "در حال ارسال..." : approved[c.id] ? "ارسال دوباره به تلگرام" : "تأیید و ارسال به تلگرام"}
+                </button>
                 <button type="button" className="btn sm" onClick={() => openEdit(c)}>ویرایش</button>
                 <button type="button" className="btn sm danger" onClick={() => del(c.id)}>حذف</button>
               </div>
