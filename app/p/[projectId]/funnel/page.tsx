@@ -2,6 +2,7 @@
 // for a follow-up (those go through lib/adapters.ts's applyFixes(), a real site write).
 import { notFound } from "next/navigation";
 import { project } from "@/lib/projects";
+import { FeedBox } from "./feed-box";
 import { rows, croList, tests, feedState, oosList, paidOos, restock } from "@/lib/funnel";
 import { rollbacks, batches } from "@/lib/policy";
 import { funnel as gaFunnel, getProperty, hasCartEvents, channels, tracking } from "@/lib/ga";
@@ -273,12 +274,7 @@ export default async function FunnelTab({ params }: { params: Promise<{ projectI
       <section className="panel" style={{ marginBottom: 14 }}>
         <h3>فید محصولات</h3>
         <p className="muted small">{faNum(feed.ready)} از {faNum(feed.total)} محصول قیمت و موجودی خوانا دارند.</p>
-        {feed.token ? (
-          <>
-            <p className="small">Google Merchant: <span className="mono ltr">/feed/{feed.token}/google.xml</span></p>
-            <p className="small">فرمت عمومی JSON: <span className="mono ltr">/feed/{feed.token}/products.json</span></p>
-          </>
-        ) : <p className="muted small">هنوز فیدی ساخته نشده.</p>}
+        <FeedBox projectId={pid} token={feed.token} canEdit={r0 === "admin"} />
       </section>
     </div>
   );

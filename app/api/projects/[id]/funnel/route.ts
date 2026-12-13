@@ -4,7 +4,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireProjectAccess } from "@/lib/access";
 import { config } from "@/lib/adapters";
-import { rows, croList, tests, feedState, oosList, paidOos, restock, setMargin } from "@/lib/funnel";
+import { rows, croList, tests, feedState, feedRotate, oosList, paidOos, restock, setMargin } from "@/lib/funnel";
 import { rollbacks, batches } from "@/lib/policy";
 import { funnel as gaFunnel, getProperty, hasCartEvents, channels, tracking } from "@/lib/ga";
 import { sales } from "@/lib/growth";
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const body = await req.json().catch(() => ({}));
   try {
     if (body.action === "margin") { setMargin(pid, String(body.url || ""), body.level); logActivity(pid, gate.user.name, "POST", req.nextUrl.pathname); return NextResponse.json({ ok: true }); }
+    if (body.action === "feed") { feedRotate(pid); logActivity(pid, gate.user.name, "POST", req.nextUrl.pathname); return NextResponse.json(feedState(pid)); }
     return NextResponse.json({ error: "عملیات نامعتبر" }, { status: 400 });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });

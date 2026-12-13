@@ -429,6 +429,31 @@ function feedItems(pid: string): CatalogItem[] {
   return catalogRows(pid, "product").filter((r) => r.price && r.available !== null && r.name);
 }
 
+/** Google only accepts ISO currencies: Toman (IRT/TOMAN) is sent as Rial. */
+export function feedPrice(price: string, currency: string): { value: string; currency: string } {
+  const n = Number(String(price).replace(/[^\d.]/g, ""));
+  const c = (currency || "IRR").toUpperCase();
+  if (/^(IRT|TOMAN|TMN)$/.test(c)) return { value: String(Math.round(n * 10)), currency: "IRR" };
+  return { value: String(n), currency: c };
+}
+
+export function feedRotate(pid: string): string {
+  const t = randomBytes(18).toString("base64url");
+  setSetting(`feed_token:${pid}`, t);
+  return t;
+}
+
+/** Plain CSV (title,url,price,currency,availability,image,brand): what Emalls and most other aggregators import. */
+export function feedCsv(project: ProjectRow): string {
+  const c = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""').replace(/[\r\n]+/g, " ")}"`;
+  const rows = ["id,title,url,price,currency,availability,image,brand"];
+  for (const r of feedItems(project.id)) {
+    const pr = feedPrice(r.price, r.currency);
+    rows.push([createHash("sha1").update(r.url).digest("hex").slice(0, 20), r.name, r.url, pr.value, pr.currency, r.available ? "in_stock" : "out_of_stock", (r.images || [""])[0], r.brand || ""].map(c).join(","));
+  }
+  return rows.join("\n");
+}
+
 export function feedJson(project: ProjectRow) {
   return {
     items: feedItems(project.id).map((r) => ({
@@ -448,10 +473,11 @@ export function feedGoogle(project: ProjectRow): string {
     const id = createHash("sha1").update(r.url).digest("hex").slice(0, 20);
     out.push(
       `<item><g:id>${e(id)}</g:id><title>${e(r.name)}</title><link>${e(r.url)}</link><description>${e(plain(r.description).slice(0, 4000))}</description>` +
-      `<g:price>${e(r.price)} ${e(r.currency)}</g:price><g:availability>${r.available ? "in_stock" : "out_of_stock"}</g:availability>` +
+      `<g:price>${e(feedPrice(r.price, r.currency).value)} ${e(feedPrice(r.price, r.currency).currency)}</g:price><g:availability>${r.available ? "in_stock" : "out_of_stock"}</g:availability>` +
       (r.images?.length ? `<g:image_link>${e(r.images[0])}</g:image_link>` : "") +
       (r.brand ? `<g:brand>${e(r.brand)}</g:brand>` : "") +
-      (r.condition ? `<g:condition>${e(r.condition)}</g:condition>` : "") + "</item>",
+      `<g:condition>${/used|refurb/i.test(r.condition || "") ? (/refurb/i.test(r.condition) ? "refurbished" : "used") : "new"}</g:condition>` +
+      (r.brand ? "" : "<g:identifier_exists>no</g:identifier_exists>") + "</item>",
     );
   }
   out.push("</channel></rss>");
