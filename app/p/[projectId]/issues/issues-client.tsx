@@ -41,7 +41,7 @@ function handoff(r: Issue): string {
   ].filter(Boolean).join("\n");
 }
 
-export function IssuesClient({ projectId, initialRows, compact = false, gscProperty = "" }: { projectId: string; initialRows: Issue[]; compact?: boolean; gscProperty?: string }) {
+export function IssuesClient({ projectId, initialRows, compact = false, gscProperty = "", gscAccount = "" }: { projectId: string; initialRows: Issue[]; compact?: boolean; gscProperty?: string; gscAccount?: string }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
   const [err, setErr] = useState("");
@@ -174,6 +174,13 @@ export function IssuesClient({ projectId, initialRows, compact = false, gscPrope
                           title="آدرس کپی و Search Console باز می‌شود؛ آدرس را در کادر بالای Search Console بچسبانید و «Request indexing» را بزنید (گوگل برای این کار API ندارد)"
                           onClick={async () => {
                             try { await navigator.clipboard.writeText(decodeURIComponent(r.url)); } catch { /* clipboard blocked */ }
+                            if (gscAccount) {
+                              // authuser pins the Google account that owns the property, so the inspect deep link
+                              // no longer 404s when the browser's default account is a different one.
+                              window.open(`https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(gscProperty)}&id=${encodeURIComponent(r.url)}&authuser=${encodeURIComponent(gscAccount)}`, "_blank", "noopener");
+                              setMsg(`Search Console همین صفحه را با اکانت ${gscAccount} باز کرد؛ بعد از پایان بررسی «Request indexing» را بزنید. آدرس هم کپی شده است.`);
+                              return;
+                            }
                             window.open("https://search.google.com/search-console", "_blank", "noopener");
                             setMsg(`آدرس کپی شد. در Search Console (با اکانتی که به سایت دسترسی دارد) آن را در کادر «Inspect any URL» بالای صفحه بچسبانید، Enter و بعد «Request indexing» را بزنید.`);
                           }}>

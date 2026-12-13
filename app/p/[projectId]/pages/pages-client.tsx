@@ -5,7 +5,7 @@ import { IssuesClient, type Issue } from "../issues/issues-client";
 
 type PageRow = { url: string; key: string; kind: string; status: number; title: string; words: number };
 
-export function PagesClient({ projectId, rows, issues, gscProperty = "" }: { projectId: string; rows: PageRow[]; issues: Record<string, Issue[]>; gscProperty?: string }) {
+export function PagesClient({ projectId, rows, issues, gscProperty = "", gscAccount = "" }: { projectId: string; rows: PageRow[]; issues: Record<string, Issue[]>; gscProperty?: string; gscAccount?: string }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
@@ -43,7 +43,7 @@ export function PagesClient({ projectId, rows, issues, gscProperty = "" }: { pro
                 {expanded && (
                   <tr id={`page-issues-${r.key}`} className="guide-row">
                     <td colSpan={6}>
-                      <IssuesClient projectId={projectId} initialRows={list} compact gscProperty={gscProperty} />
+                      <IssuesClient projectId={projectId} initialRows={list} compact gscProperty={gscProperty} gscAccount={gscAccount} />
                     </td>
                   </tr>
                 )}

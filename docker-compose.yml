@@ -13,6 +13,7 @@ services:
       AI_GATEWAY_MODEL: ${AI_GATEWAY_MODEL:-}
       GOOGLE_PROXY_URL: ${GOOGLE_PROXY_URL:-}
       EGRESS_PROXY_URL: ${EGRESS_PROXY_URL:-${GOOGLE_PROXY_URL:-}}
+      GSC_ACCOUNT_EMAIL: ${GSC_ACCOUNT_EMAIL:-}
     volumes:
       - hub-next-data:/data
     ports: ["${HUB_HOST_PORT:-4500}:4500"]
