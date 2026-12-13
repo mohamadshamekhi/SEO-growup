@@ -18,7 +18,7 @@
 import { autoDiscover } from "../rivals";
 import { afterIndexCheck } from "../indexing-auto";
 import { measure as measureActions } from "../growth-actions";
-import { run, one } from "../db";
+import { run, one, now as dbNow } from "../db";
 import { project } from "../projects";
 import { ping } from "../tools";
 import { pull as gscPull } from "../gsc";
@@ -32,11 +32,12 @@ import { undoBatch, watch as policyWatch } from "../policy";
 import { dropFailed, track as trackKeywords } from "../keywords";
 import { check as checkPrices } from "../prices";
 import { autoWrite, autoWriteFixes, planWeek, weekPlanned } from "../content";
-import { processQueue } from "../publisher";
+import { notify, processQueue } from "../publisher";
 import { runIndex, runWatches, runReport } from "../extras";
 import { syncArticles, refreshIdeas, autoQueue } from "../planner";
 import { runReminders } from "../reminders";
 import { runStories } from "../stories";
+import { weeklyMessage } from "../weekly-message";
 import { runChecks as offsiteChecks } from "../offsite/channels";
 import { runReadiness } from "../offsite/ai-search";
 import { recheckAll } from "../offsite/outreach";
@@ -282,8 +283,10 @@ async function runJob(job: Job, rid: number | bigint, progress: (done: number, t
     const p = project(job.project);
     if (!p) return { status: "error", error: "پروژه پیدا نشد" };
     try {
+      const prev = one<{ data: string }>("SELECT data FROM reports WHERE project_id=? ORDER BY id DESC LIMIT 1", p.id);
       const r = runReport(p);
-      return { status: "ok", summary: r };
+      const sent = await notify(p, "reports", weeklyMessage(p, r, prev ? JSON.parse(prev.data) : {}, dbNow()));
+      return { status: "ok", summary: { ...r, telegram: sent } };
     } catch (e) {
       return { status: "error", error: String((e as Error).message || e).slice(0, 500) };
     }
