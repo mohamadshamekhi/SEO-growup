@@ -121,8 +121,7 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
     } catch (e) { setErr(e instanceof ApiError ? e.message : "اساین نشد"); } finally { setBusy(null); }
   }
 
-  async function act(a: Action, op: "redraft" | "apply" | "telegram" | "published" | "doing") {
-    if (op === "apply" && !confirm(`عنوان سئو و توضیح متای این صفحه با پیش‌نویس جایگزین و روی سایت ثبت می‌شود (از تاریخچه قابل برگشت):\n${decodeURIComponent(a.url)}\n\nادامه؟`)) return;
+  async function act(a: Action, op: "redraft" | "telegram" | "published" | "doing") {
     if (op === "telegram" && !confirm("این پیش‌نویس به‌عنوان کار امروز اینستاگرام به گروه تلگرام تیم فرستاده می‌شود. ادامه؟")) return;
     if (op === "published" && !confirm("تأیید می‌کنید این کار انجام و منتشر شده؟ از امروز اثرش سنجیده می‌شود و ۲ هفته بعد نتیجه را می‌بینید.")) return;
     setBusy(`${a.id}:${op}`); setErr("");
@@ -135,10 +134,6 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
         const n = await call<Action>({ op: "redraft", id: a.id });
         setActs((x) => x.map((y) => (y.id === a.id ? n : y)));
         showToast({ text: "پیش‌نویس تازه ساخته شد." });
-      } else if (op === "apply") {
-        const r = await call<{ title: string; action: Action }>({ op: "apply", id: a.id });
-        if (r.action) setActs((x) => x.map((y) => (y.id === a.id ? r.action : y)));
-        showToast({ text: `روی سایت ثبت شد: «${r.title}». اگر کار دیگری از این پیش‌نویس نمانده، «منتشر شد» را بزنید.` });
       } else {
         await call({ op: "telegram", id: a.id });
         showToast({ text: "به گروه تلگرام فرستاده شد." });
@@ -218,7 +213,6 @@ export function TodayClient({ projectId, suggestions: initS, actions: initA, can
           {(tab === "doing" ? doing : done).length === 0 && <div className="empty-state"><h2>{tab === "doing" ? "کاری در حال انجام نیست" : "هنوز چیزی منتشر نشده"}</h2><p>{tab === "doing" ? "از «پیشنهادهای امروز» یکی را «انجامش بده» بزنید." : "بعد از انجام هر کار، «منتشر شد» را بزنید تا اثرش سنجیده شود."}</p></div>}
           {(tab === "doing" ? doing : done).map((a) => {
             const expanded = open === a.id;
-            const hasTitleMeta = !!a.url && typeof a.draft.title === "string" && typeof a.draft.meta === "string";
             return (
               <article key={a.id} id={`a-${a.id}`} className={`panel todo-card${openId === a.id ? " focus" : ""}`}>
                 <div className="todo-body">
